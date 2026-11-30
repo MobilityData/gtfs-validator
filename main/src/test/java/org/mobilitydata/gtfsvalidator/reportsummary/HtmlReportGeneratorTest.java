@@ -31,6 +31,8 @@ import org.junit.runners.JUnit4;
 import org.mobilitydata.gtfsvalidator.input.CountryCode;
 import org.mobilitydata.gtfsvalidator.notice.MissingRequiredFieldNotice;
 import org.mobilitydata.gtfsvalidator.notice.NoticeContainer;
+import org.mobilitydata.gtfsvalidator.notice.SeverityLevel;
+import org.mobilitydata.gtfsvalidator.notice.UnknownColumnNotice;
 import org.mobilitydata.gtfsvalidator.reportsummary.model.FeedMetadata;
 import org.mobilitydata.gtfsvalidator.reportsummary.model.ReportSummary;
 import org.mobilitydata.gtfsvalidator.runner.ValidationRunnerConfig;
@@ -64,9 +66,34 @@ public class HtmlReportGeneratorTest {
     String report = visibleText(generateReport(noticeContainer));
 
     assertThat(noticeContainer.getValidationNotices()).hasSize(100);
-    assertThat(report).contains("300 notices reported ( 300 errors, 0 warnings, 0 infos)");
+    assertThat(report)
+        .contains(
+            "300 notices reported across 1 distinct notice code (300 errors, 0 warnings, 0 infos)");
     assertThat(report).contains("missing_required_field ERROR 300");
     assertThat(report).contains("300 affected records, up to 50 are displayed below.");
+  }
+
+  @Test
+  public void generateReport_countsTheSameCodeOnceAcrossSeverities() throws IOException {
+    NoticeContainer notices = new NoticeContainer();
+    notices.addValidationNotice(new MissingRequiredFieldNotice("test.txt", 1, "field"));
+    notices.addValidationNoticeWithSeverity(
+        new MissingRequiredFieldNotice("test.txt", 2, "field"), SeverityLevel.WARNING);
+    notices.addValidationNotice(new UnknownColumnNotice("test.txt", "unknown", 3));
+
+    String report = visibleText(generateReport(notices));
+
+    assertThat(report)
+        .contains("3 notices reported across 2 distinct notice codes (1 error, 1 warning, 1 info)");
+    assertThat(report).contains("missing_required_field ERROR 1");
+    assertThat(report).contains("missing_required_field WARNING 1");
+    assertThat(report).contains("unknown_column INFO 1");
+  }
+
+  @Test
+  public void generateReport_noNoticesHasZeroDistinctCodes() throws IOException {
+    assertThat(visibleText(generateReport(new NoticeContainer())))
+        .contains("0 notices reported across 0 distinct notice codes");
   }
 
   /**
