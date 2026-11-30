@@ -319,10 +319,12 @@
 
     <h2>Specification Compliance report</h2>
 
-    <h3><span th:text="${summary.noticeCount}">X</span> notices reported
-        (<span th:text="${summary.errorCount}">0</span> errors,
-        <span th:text="${summary.warningCount}">0</span> warnings,
-        <span th:text="${summary.infoCount}">0</span> infos)
+    <h3 th:inline="text">
+        [[${summary.noticeCount}]] [[${summary.noticeCount == 1 ? 'notice' : 'notices'}]] reported across
+        [[${noticeCodeCount}]] distinct notice [[${noticeCodeCount == 1 ? 'code' : 'codes'}]]
+        ([[${summary.errorCount}]] [[${summary.errorCount == 1 ? 'error' : 'errors'}]],
+        [[${summary.warningCount}]] [[${summary.warningCount == 1 ? 'warning' : 'warnings'}]],
+        [[${summary.infoCount}]] [[${summary.infoCount == 1 ? 'info' : 'infos'}]])
     </h3>
 
     <table class="accordion">
