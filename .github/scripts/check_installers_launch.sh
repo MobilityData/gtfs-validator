@@ -80,7 +80,12 @@ check_deb() {
   package="$(dpkg-deb -f "${deb}" Package)"
   sudo apt-get install -y "$(realpath "${deb}")" xvfb
   local executable
-  executable="$(dpkg -L "${package}" | grep "/bin/${APP_NAME}$")"
+  # The bundled runtime ships a second "bin/${APP_NAME}" under lib/runtime.
+  executable="$(dpkg -L "${package}" | grep "/bin/${APP_NAME}$" | grep -v "/lib/runtime/" | head -n 1)"
+  if [[ -z "${executable}" ]]; then
+    echo "::error::$(basename "${deb}"): ${APP_NAME} launcher not found after install"
+    return 1
+  fi
   # Linux runners have no display, so the GUI runs in a virtual one.
   check_launch "$(basename "${deb}")" xvfb-run -a "${executable}"
 }
