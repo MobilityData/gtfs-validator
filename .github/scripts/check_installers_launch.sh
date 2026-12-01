@@ -19,8 +19,6 @@ LAUNCH_WAIT_SECONDS="${LAUNCH_WAIT_SECONDS:-30}"
 WORK_DIR="$(mktemp -d)"
 checked=0
 
-# Starts the given executable and checks that it is still running, with no errors, after
-# LAUNCH_WAIT_SECONDS.
 check_launch() {
   local label="$1"
   shift
