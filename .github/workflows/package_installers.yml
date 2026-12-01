@@ -165,6 +165,13 @@ jobs:
             ${{ env.MACOS_TARGET_DEST_PATH }}/*.pkg
             ${{ env.MACOS_TARGET_DEST_PATH }}/*.deb
 
+      # Install each installer and start the app, so a package that does not open fails the build
+      # before it reaches a release. Runs after the upload above so a failing installer can still be
+      # downloaded for debugging.
+      - name: "Check installers launch"
+        shell: bash
+        run: .github/scripts/check_installers_launch.sh "${{ env.MACOS_TARGET_DEST_PATH }}"
+
       - name: "Create zip files"
         shell: bash
         run: |
