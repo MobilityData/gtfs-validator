@@ -368,15 +368,19 @@ def check_validated_source(output_dir, source):
         raise UiTestFailure(f"the report is for '{validated}', not for '{source}'")
 
 
-def check_app_log():
+def app_log_error():
+    """The first error line in the app log, or None."""
     if APP_LOG.exists():
-        errors = [
-            line
-            for line in APP_LOG.read_text(errors="replace").splitlines()
-            if APP_LOG_ERRORS.search(line)
-        ]
-        if errors:
-            raise UiTestFailure(f"the app logged: {errors[0].strip()}")
+        for line in APP_LOG.read_text(errors="replace").splitlines():
+            if APP_LOG_ERRORS.search(line):
+                return line.strip()
+    return None
+
+
+def check_app_log():
+    error = app_log_error()
+    if error:
+        raise UiTestFailure(f"the app logged: {error}")
 
 
 def validate(app, source, label):
@@ -442,7 +446,7 @@ def click_validate(validate_box, output_dir, label):
         pyautogui.click(*center(validate_box))
         deadline = time.monotonic() + VALIDATION_START_SECONDS
         while time.monotonic() < deadline:
-            if (output_dir / "report.json").exists():
+            if (output_dir / "report.json").exists() or app_log_error():
                 return
             screen = read_screen()
             if screen.find("Validation is running") or error_dialog_shown(screen):
@@ -462,6 +466,12 @@ def wait_for_report(output_dir, label):
         if time.monotonic() > deadline:
             read_screen(f"{label}-validation-timeout")
             raise UiTestFailure(f"no report after {VALIDATION_TIMEOUT_SECONDS}s")
+        # The app logs an error before showing its error dialog, and the log does not depend
+        # on OCR reading the dialog over the windows behind it.
+        error = app_log_error()
+        if error:
+            read_screen(f"{label}-error")
+            raise UiTestFailure(f"the app logged: {error}")
         if time.monotonic() - last_screen_check > 3:
             last_screen_check = time.monotonic()
             if error_dialog_shown(read_screen()):

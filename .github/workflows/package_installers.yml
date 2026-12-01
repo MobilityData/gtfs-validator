@@ -265,8 +265,27 @@ jobs:
       - uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.12'
-          cache: pip
-          cache-dependency-path: .github/scripts/ui_test/requirements.txt
+
+      # Restored and saved separately because the save step of setup-python's and
+      # actions/cache's built-in caching only runs when the job succeeds.
+      - name: Locate the download caches
+        id: cache-paths
+        shell: bash
+        run: |
+          echo "pip=$(pip cache dir)" >> "$GITHUB_OUTPUT"
+          # Created on every OS: saving a cache fails when one of its paths is missing.
+          mkdir -p "${HOME}/apt-archives"
+          echo "apt=${HOME}/apt-archives" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the download caches
+        id: restore-caches
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: |
+            ${{ steps.cache-paths.outputs.pip }}
+            ${{ steps.cache-paths.outputs.apt }}
+          key: ui-test-downloads-${{ runner.os }}-${{ hashFiles('.github/scripts/ui_test/requirements.txt', '.github/workflows/package_installers.yml') }}
+          restore-keys: ui-test-downloads-${{ runner.os }}-
 
       - name: macOS - Install OCR and the app from the dmg
         if: runner.os == 'macOS'
@@ -302,10 +321,14 @@ jobs:
         run: |
           deb="$(find installers -maxdepth 1 -name '*.deb' | head -n 1)"
           sudo apt-get update
+          # Downloaded packages are kept in a cached folder; the Ubuntu mirror can be very slow.
+          archives="${{ steps.cache-paths.outputs.apt }}"
+          mkdir -p "${archives}/partial"
           # Java only offers Desktop.browse, which the app uses to open the report, when GTK is
           # loaded and GIO's gvfs, running on a D-Bus session bus, handles http URIs.
-          sudo apt-get install -y --no-install-recommends "$(realpath "${deb}")" xvfb fluxbox tesseract-ocr \
-            libgtk-3-0t64 gvfs gvfs-backends dbus-x11
+          sudo apt-get install -y --no-install-recommends -o Dir::Cache::Archives="${archives}" \
+            "$(realpath "${deb}")" xvfb fluxbox tesseract-ocr libgtk-3-0t64 gvfs gvfs-backends dbus-x11
+          sudo chown -R "$(id -u):$(id -g)" "${archives}"
           # The bundled runtime ships a second "bin/GTFS Validator" under lib/runtime.
           launcher="$(dpkg -L "$(dpkg-deb -f "${deb}" Package)" | grep "/bin/GTFS Validator$" | grep -v "/lib/runtime/" | head -n 1)"
           echo "UI_TEST_APP=${launcher}" >> "$GITHUB_ENV"
@@ -352,6 +375,15 @@ jobs:
             --app "${UI_TEST_APP}" \
             --feed "${UI_TEST_FEED}" \
             --inputs zip
+
+      - name: Save the download caches
+        if: ${{ always() && steps.restore-caches.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: |
+            ${{ steps.cache-paths.outputs.pip }}
+            ${{ steps.cache-paths.outputs.apt }}
+          key: ${{ steps.restore-caches.outputs.cache-primary-key }}
 
       - name: Upload screenshots and app logs
         if: always()
