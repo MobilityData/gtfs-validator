@@ -3,14 +3,20 @@ name: Package Installers
 on:
   push:
     branches: [ master ]
-    paths-ignore:
-      - '**.md'
-      - '.github/**'
+    paths:
+      - '**'
+      - '!**.md'
+      - '!.github/**'
+      - '.github/workflows/package_installers.yml'
+      - '.github/scripts/check_installers_launch.sh'
   pull_request:
     branches: [ master ]
-    paths-ignore:
-      - '**.md'
-      - '.github/**'
+    paths:
+      - '**'
+      - '!**.md'
+      - '!.github/**'
+      - '.github/workflows/package_installers.yml'
+      - '.github/scripts/check_installers_launch.sh'
   release:
     types: [ prereleased, released ]
   workflow_dispatch:
