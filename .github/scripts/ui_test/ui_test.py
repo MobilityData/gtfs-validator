@@ -7,11 +7,12 @@ For each one it opens the app, types the source and an output directory into the
 Validate and checks the report. Controls are found by reading the screen with OCR, using the
 labels a user sees, so the same steps work with each OS's look and feel.
 
-Usage: ui_test.py --app <what a user opens> --feed <GTFS zip>
+Usage: ui_test.py --app <what a user opens> --feed <GTFS zip> [--inputs zip,folder,url]
   --app is the .app bundle on macOS, the Start menu shortcut on Windows and the launcher on Linux.
 """
 
 import argparse
+import difflib
 import functools
 import http.server
 import json
@@ -55,6 +56,9 @@ WINDOW_TIMEOUT_SECONDS = 60
 VALIDATION_TIMEOUT_SECONDS = 90
 VALIDATION_START_SECONDS = 15
 QUIT_TIMEOUT_SECONDS = 10
+APP_WINDOW_TITLE = "GTFS Schedule Validator"
+# How close a word read back from a field must be to the typed value, from 0 to 1.
+READ_BACK_SIMILARITY = 0.85
 OCR_PIXELS_PER_POINT = 3
 
 # The fail-safe stops pyautogui when the pointer is in a screen corner, which is where a CI
@@ -71,33 +75,49 @@ class UiTestFailure(Exception):
 class Screen:
     """A screenshot and the words OCR read on it."""
 
-    def __init__(self, image):
+    def __init__(self, image, region=None):
+        """Reads `image`, or only `region` of it, a (left, top, right, bottom) in points."""
         self.image = image
         # Screenshots are in pixels and clicks in points (2 pixels per point on Retina).
         # Tesseract misreads the app's small text at 1 pixel per point, so the image is
         # enlarged to OCR_PIXELS_PER_POINT first.
         scale = image.width / pyautogui.size().width
+        origin = (0, 0)
+        if region:
+            origin = region[:2]
+            image = image.crop(tuple(round(v * scale) for v in region))
+        image = image.convert("RGB")
         if scale < OCR_PIXELS_PER_POINT:
             factor = OCR_PIXELS_PER_POINT / scale
-            image = image.convert("RGB").resize(
+            image = image.resize(
                 (round(image.width * factor), round(image.height * factor)),
                 Image.LANCZOS,
             )
             scale = OCR_PIXELS_PER_POINT
-        data = pytesseract.image_to_data(image, output_type=pytesseract.Output.DICT)
-        lines = {}
-        for i, text in enumerate(data["text"]):
-            word = _normalize(text)
-            if word:
-                key = (data["block_num"][i], data["par_num"][i], data["line_num"][i])
-                box = (
-                    data["left"][i] / scale,
-                    data["top"][i] / scale,
-                    (data["left"][i] + data["width"][i]) / scale,
-                    (data["top"][i] + data["height"][i]) / scale,
-                )
-                lines.setdefault(key, []).append((word, box))
-        self.lines = list(lines.values())
+        # Each mode misses some labels the other reads (grayscale reads the Windows buttons,
+        # color the Linux labels), so both are read and their lines kept.
+        self.lines = []
+        for variant in (image, image.convert("L")):
+            data = pytesseract.image_to_data(
+                variant, output_type=pytesseract.Output.DICT
+            )
+            lines = {}
+            for i, text in enumerate(data["text"]):
+                word = _normalize(text)
+                if word:
+                    key = (
+                        data["block_num"][i],
+                        data["par_num"][i],
+                        data["line_num"][i],
+                    )
+                    box = (
+                        origin[0] + data["left"][i] / scale,
+                        origin[1] + data["top"][i] / scale,
+                        origin[0] + (data["left"][i] + data["width"][i]) / scale,
+                        origin[1] + (data["top"][i] + data["height"][i]) / scale,
+                    )
+                    lines.setdefault(key, []).append((word, box))
+            self.lines.extend(lines.values())
 
     def find(self, phrase, not_after=None, below_right_of=None):
         """Returns the (left, top, right, bottom) box of `phrase` in screen points, or None.
@@ -129,15 +149,23 @@ class Screen:
         return None
 
     def contains(self, text):
-        """Whether `text` is part of a word on screen.
+        """Whether `text`, or something close to it, is part of a word on screen.
 
-        OCR reads a path as one or a few words and sometimes drops its hyphens, so hyphens are
-        ignored.
+        OCR reads a path as one or a few words and can drop a hyphen or a letter, so hyphens
+        are ignored and a READ_BACK_SIMILARITY match is enough.
         """
         needle = _normalize(text).replace("-", "")
-        return any(
-            needle in word.replace("-", "") for words in self.lines for word, _ in words
-        )
+        for words in self.lines:
+            for word, _ in words:
+                word = word.replace("-", "")
+                if needle in word:
+                    return True
+                for start in range(max(1, len(word) - len(needle) + 1)):
+                    part = word[start : start + len(needle)]
+                    ratio = difflib.SequenceMatcher(None, needle, part).ratio()
+                    if ratio >= READ_BACK_SIMILARITY:
+                        return True
+        return False
 
 
 def _normalize(word):
@@ -157,19 +185,38 @@ def save_screenshot(image, name):
     image.save(SCREENSHOTS_DIR / f"{_step:02d}-{name}.png")
 
 
-def read_screen(name=None):
-    """Takes a screenshot, saved under `name` when given, and reads it."""
+def app_window_region():
+    """The app window's (left, top, right, bottom) on Windows, or None.
+
+    On Windows the runner's console windows sit behind the app, and OCR mixes their text into
+    the form's lines, so only the window is read there.
+    """
+    if not IS_WINDOWS:
+        return None
+    import pygetwindow
+
+    for window in pygetwindow.getWindowsWithTitle(APP_WINDOW_TITLE):
+        if window.title == APP_WINDOW_TITLE and window.width > 0:
+            return (window.left, window.top, window.right, window.bottom)
+    return None
+
+
+def read_screen(name=None, app_window=False):
+    """Takes a screenshot, saved under `name` when given, and reads it.
+
+    With `app_window`, only the app window is read where app_window_region finds it.
+    """
     image = grab_screen()
     if name:
         save_screenshot(image, name)
-    return Screen(image)
+    return Screen(image, app_window_region() if app_window else None)
 
 
 def wait_for_text(phrases, timeout, name):
     """Waits until every phrase is on screen; returns their boxes."""
     deadline = time.monotonic() + timeout
     while True:
-        screen = read_screen()
+        screen = read_screen(app_window=True)
         boxes = {p: screen.find(p, not_after="choose") for p in phrases}
         if all(boxes.values()):
             save_screenshot(screen.image, name)
@@ -201,7 +248,7 @@ def fill_and_check(boxes, label_text, button_text, text, expected, name):
     """
     for attempt in (1, 2):
         fill_field_between(boxes[label_text], boxes[button_text], text)
-        if read_screen(f"{name}-{attempt}").contains(expected):
+        if read_screen(f"{name}-{attempt}", app_window=True).contains(expected):
             return
         print(
             f"'{expected}' not read back from the {label_text} field (attempt {attempt})"
@@ -337,7 +384,7 @@ def validate(app, source, label):
     # Only in the window, below the form: text such as a desktop icon's "GTFS Validator" label
     # must not match.
     form_end = boxes["Choose Output Directory"]
-    validate_box = read_screen().find(
+    validate_box = read_screen(app_window=True).find(
         "Validate", below_right_of=(form_end[0], form_end[3])
     )
     if not validate_box:
@@ -429,11 +476,19 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--app", required=True)
     parser.add_argument("--feed", required=True, type=pathlib.Path)
+    parser.add_argument(
+        "--inputs",
+        default="zip,folder,url",
+        help="Comma-separated input types to validate, from zip, folder and url.",
+    )
     args = parser.parse_args()
+    inputs = args.inputs.split(",")
 
     print(f"Screen size {pyautogui.size()}, screenshots in {SCREENSHOTS_DIR}")
     failed = False
     for label, source in feed_sources(args.feed).items():
+        if label not in inputs:
+            continue
         print(f"::group::{label}: {source}")
         try:
             validate(args.app, source, label)

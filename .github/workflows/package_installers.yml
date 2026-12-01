@@ -56,9 +56,11 @@ jobs:
           # We need to download all tags so that the axion-release-plugin
           # can resolve the most recent version tag.
           fetch-depth: 0
+          # On pull requests, package the branch itself rather than its merge with master.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Get short commit hash
-        run: echo "SHORT_SHA=$(git rev-parse --short ${{ github.sha }})" >> $GITHUB_ENV
+        run: echo "SHORT_SHA=$(git rev-parse --short HEAD)" >> $GITHUB_ENV
 
       - name: Set up JDK ${{ env.java_version }}-${{ env.java_distribution }}
         uses: actions/setup-java@v6.3.0
@@ -243,6 +245,8 @@ jobs:
       UI_TEST_FEED: web/client/cypress/fixtures/sample-feed.zip
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Download the installers
         uses: actions/download-artifact@v8
@@ -256,6 +260,9 @@ jobs:
 
       - name: macOS - Install OCR and the app from the dmg
         if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
         run: |
           brew install tesseract
           mount_point="${RUNNER_TEMP}/dmg"
@@ -285,7 +292,7 @@ jobs:
         run: |
           deb="$(find installers -maxdepth 1 -name '*.deb' | head -n 1)"
           sudo apt-get update
-          sudo apt-get install -y "$(realpath "${deb}")" xvfb fluxbox tesseract-ocr scrot
+          sudo apt-get install -y --no-install-recommends "$(realpath "${deb}")" xvfb fluxbox tesseract-ocr
           # The bundled runtime ships a second "bin/GTFS Validator" under lib/runtime.
           launcher="$(dpkg -L "$(dpkg-deb -f "${deb}" Package)" | grep "/bin/GTFS Validator$" | grep -v "/lib/runtime/" | head -n 1)"
           echo "UI_TEST_APP=${launcher}" >> "$GITHUB_ENV"
@@ -321,13 +328,15 @@ jobs:
           rm -rf "/Applications/GTFS Validator.app"
           sudo installer -pkg installers/*.pkg -target /
 
-      - name: macOS - Validate a ZIP, a folder and a local URL through the UI (pkg)
+      # The pkg installs the same app as the dmg, so one input type checks that it installs and runs.
+      - name: macOS - Validate a ZIP through the UI (pkg)
         if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: |
           UI_TEST_SCREENSHOTS="${RUNNER_TEMP}/ui-test/pkg" \
           python .github/scripts/ui_test/ui_test.py \
             --app "${UI_TEST_APP}" \
-            --feed "${UI_TEST_FEED}"
+            --feed "${UI_TEST_FEED}" \
+            --inputs zip
 
       - name: Upload screenshots and app logs
         if: always()

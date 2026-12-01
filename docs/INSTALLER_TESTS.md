@@ -6,6 +6,9 @@ releases. The installers ship their own trimmed Java runtime, so they can fail w
 the unit tests pass, for example when a JDK module or a `ServiceLoader` service is missing from the
 packaged app.
 
+On pull requests, the installers are built from the branch's own commit, not from its merge with
+`master`, so the results describe the branch as it is.
+
 ## Launch check
 
 In the `build_push` job, right after the installers are built,
@@ -21,11 +24,11 @@ screenshots.
 
 | OS | Installers tested | How the app is opened |
 | --- | --- | --- |
-| macOS | `.dmg`, then `.pkg` | `open -a "GTFS Validator"` |
+| macOS | `.dmg`, then `.pkg` (ZIP only, as it installs the same app) | `open -a "GTFS Validator"` |
 | Windows | `.msi` | The Start menu shortcut |
 | Ubuntu | `.deb` | The installed launcher, on an Xvfb virtual display |
 
-For each installer, [`ui_test.py`](../.github/scripts/ui_test/ui_test.py) validates
+For the `.dmg`, `.msi` and `.deb`, [`ui_test.py`](../.github/scripts/ui_test/ui_test.py) validates
 `web/client/cypress/fixtures/sample-feed.zip` three ways, the input types the app accepts:
 
 - the ZIP file;
