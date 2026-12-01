@@ -233,6 +233,10 @@ jobs:
     name: UI test - ${{ matrix.os }}
     needs: build_push
     timeout-minutes: 30
+    # Release assets are uploaded by build_push before this job runs, so a failure here cannot stop
+    # a release; it is reported without failing the release run, where a flaky OCR read would
+    # otherwise look like a broken release.
+    continue-on-error: ${{ github.event_name == 'release' }}
     # Each OS only needs its own installer, so it still runs when another OS failed to build.
     if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os }}
@@ -292,7 +296,10 @@ jobs:
         run: |
           deb="$(find installers -maxdepth 1 -name '*.deb' | head -n 1)"
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends "$(realpath "${deb}")" xvfb fluxbox tesseract-ocr
+          # Java only offers Desktop.browse, which the app uses to open the report, when GTK is
+          # loaded and GIO's gvfs, running on a D-Bus session bus, handles http URIs.
+          sudo apt-get install -y --no-install-recommends "$(realpath "${deb}")" xvfb fluxbox tesseract-ocr \
+            libgtk-3-0t64 gvfs gvfs-backends dbus-x11
           # The bundled runtime ships a second "bin/GTFS Validator" under lib/runtime.
           launcher="$(dpkg -L "$(dpkg-deb -f "${deb}" Package)" | grep "/bin/GTFS Validator$" | grep -v "/lib/runtime/" | head -n 1)"
           echo "UI_TEST_APP=${launcher}" >> "$GITHUB_ENV"
@@ -304,6 +311,8 @@ jobs:
             exit 1
           fi
           xdg-mime default "${browser}" text/html x-scheme-handler/http x-scheme-handler/https
+          eval "$(dbus-launch --sh-syntax)"
+          echo "DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS}" >> "$GITHUB_ENV"
           # python-xlib, used by pyautogui, fails without this file even when the display needs no auth.
           touch ~/.Xauthority
           Xvfb :99 -screen 0 1920x1080x24 &

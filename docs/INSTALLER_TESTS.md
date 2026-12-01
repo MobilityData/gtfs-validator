@@ -55,6 +55,16 @@ the same steps work with each OS's look and feel. A change to those labels in
 new value, or a validation that does not start after the click, is tried once more before the test
 fails.
 
+On releases, a UI test failure is reported but does not fail the run. The installers are uploaded
+to the release before the UI test runs, so it cannot stop a release, and a failed OCR read would
+otherwise look like a broken release. Check the `UI test - <os>` jobs of the release run.
+
+## Running it on demand
+
+To test the installers of any branch without opening a pull request, start the Package Installers
+workflow from the repository's **Actions** tab with **Run workflow** and pick the branch. It builds
+the installers and runs the launch check and the UI test.
+
 ## Reading a failure
 
 The job log has one group per input type (`zip`, `folder`, `url`) with the reason of each failure.
