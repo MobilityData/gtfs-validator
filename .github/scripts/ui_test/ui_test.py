@@ -20,6 +20,7 @@ import pathlib
 import platform
 import re
 import shutil
+import socketserver
 import subprocess
 import sys
 import tempfile
@@ -29,7 +30,7 @@ import zipfile
 
 import pyautogui
 import pytesseract
-from PIL import Image
+from PIL import Image, ImageGrab
 
 SCREENSHOTS_DIR = pathlib.Path(
     os.environ.get("UI_TEST_SCREENSHOTS", "ui-test-screenshots")
@@ -49,9 +50,11 @@ BROWSERS = {
     "Windows": ["msedge.exe", "chrome.exe", "firefox.exe"],
     "Linux": ["firefox", "chrome"],
 }
-WINDOW_TIMEOUT_SECONDS = 90
-VALIDATION_TIMEOUT_SECONDS = 300
-QUIT_TIMEOUT_SECONDS = 15
+WINDOW_TIMEOUT_SECONDS = 60
+# The sample feed validates in a few seconds.
+VALIDATION_TIMEOUT_SECONDS = 90
+VALIDATION_START_SECONDS = 15
+QUIT_TIMEOUT_SECONDS = 10
 OCR_PIXELS_PER_POINT = 3
 
 # The fail-safe stops pyautogui when the pointer is in a screen corner, which is where a CI
@@ -126,14 +129,25 @@ class Screen:
         return None
 
     def contains(self, text):
-        """Whether `text` is part of a word on screen. OCR reads a whole path as one word."""
-        needle = _normalize(text)
-        return any(needle in word for words in self.lines for word, _ in words)
+        """Whether `text` is part of a word on screen.
+
+        OCR reads a path as one or a few words and sometimes drops its hyphens, so hyphens are
+        ignored.
+        """
+        needle = _normalize(text).replace("-", "")
+        return any(
+            needle in word.replace("-", "") for words in self.lines for word, _ in words
+        )
 
 
 def _normalize(word):
     # Trailing dots are dropped so "File..." matches "File"; inner ones stay for file names.
     return re.sub(r"[^a-z0-9.\-]", "", word.lower()).rstrip(".")
+
+
+def grab_screen():
+    # pyautogui's screenshot needs gnome-screenshot on Linux; Pillow reads the X display directly.
+    return ImageGrab.grab()
 
 
 def save_screenshot(image, name):
@@ -145,7 +159,7 @@ def save_screenshot(image, name):
 
 def read_screen(name=None):
     """Takes a screenshot, saved under `name` when given, and reads it."""
-    image = pyautogui.screenshot()
+    image = grab_screen()
     if name:
         save_screenshot(image, name)
     return Screen(image)
@@ -178,6 +192,23 @@ def fill_field_between(label_box, button_box, text):
     pyautogui.click(x, y)
     pyautogui.hotkey("command" if IS_MAC else "ctrl", "a")
     pyautogui.write(text, interval=0.02)
+
+
+def fill_and_check(boxes, label_text, button_text, text, expected, name):
+    """Fills a field, then checks `expected` is on screen; tries once more before failing.
+
+    `expected` is a part of `text` that OCR reliably reads back as one piece.
+    """
+    for attempt in (1, 2):
+        fill_field_between(boxes[label_text], boxes[button_text], text)
+        if read_screen(f"{name}-{attempt}").contains(expected):
+            return
+        print(
+            f"'{expected}' not read back from the {label_text} field (attempt {attempt})"
+        )
+    raise UiTestFailure(
+        f"'{expected}' is not in the {label_text} field, a dialog may be covering the form"
+    )
 
 
 def launch_app(app):
@@ -284,45 +315,89 @@ def validate(app, source, label):
         f"{label}-window",
     )
 
-    fill_field_between(boxes["GTFS Input"], boxes["Choose Local File"], source)
-    fill_field_between(
-        boxes["Output Directory"], boxes["Choose Output Directory"], str(output_dir)
+    # OCR splits a URL around its dots, so only the name without its extension is checked.
+    source_name = re.sub(r"\.zip$", "", re.split(r"[/\\]", source)[-1])
+    fill_and_check(
+        boxes,
+        "GTFS Input",
+        "Choose Local File",
+        source,
+        source_name,
+        f"{label}-source-filled",
     )
-    screen = read_screen(f"{label}-form-filled")
-    typed = re.split(r"[/\\]", source)[-1]
-    if not screen.contains(typed):
-        raise UiTestFailure(
-            f"'{typed}' is not in the GTFS Input field, a dialog may be covering the form"
-        )
+    fill_and_check(
+        boxes,
+        "Output Directory",
+        "Choose Output Directory",
+        str(output_dir),
+        f"test-{label}",
+        f"{label}-output-filled",
+    )
 
     # Only in the window, below the form: text such as a desktop icon's "GTFS Validator" label
     # must not match.
     form_end = boxes["Choose Output Directory"]
-    validate_box = screen.find("Validate", below_right_of=(form_end[0], form_end[3]))
+    validate_box = read_screen().find(
+        "Validate", below_right_of=(form_end[0], form_end[3])
+    )
     if not validate_box:
+        read_screen(f"{label}-no-validate-button")
         raise UiTestFailure("Validate button not on screen")
-    pyautogui.click(*center(validate_box))
+    click_validate(validate_box, output_dir, label)
+    wait_for_report(output_dir, label)
 
-    deadline = time.monotonic() + VALIDATION_TIMEOUT_SECONDS
-    while not (output_dir / "report.json").exists():
-        if read_screen().find("non-recoverable error"):
-            read_screen(f"{label}-error-dialog")
-            raise UiTestFailure("the app showed 'A non-recoverable error occurred'")
-        if time.monotonic() > deadline:
-            read_screen(f"{label}-validation-timeout")
-            raise UiTestFailure(f"no report after {VALIDATION_TIMEOUT_SECONDS}s")
-        time.sleep(2)
-    time.sleep(5)
-    read_screen(f"{label}-report")
-
-    missing = [
-        f for f in ("report.html", "report.json") if not (output_dir / f).exists()
-    ]
-    if missing:
-        raise UiTestFailure(f"{missing} not written to {output_dir}")
     check_system_errors(output_dir)
     check_validated_source(output_dir, source)
     check_app_log()
+
+
+def error_dialog_shown(screen):
+    return screen.find("non-recoverable error") is not None
+
+
+def click_validate(validate_box, output_dir, label):
+    """Clicks Validate, and once more if the validation shows no sign of starting."""
+    for attempt in (1, 2):
+        pyautogui.click(*center(validate_box))
+        deadline = time.monotonic() + VALIDATION_START_SECONDS
+        while time.monotonic() < deadline:
+            if (output_dir / "report.json").exists():
+                return
+            screen = read_screen()
+            if screen.find("Validation is running") or error_dialog_shown(screen):
+                return
+            time.sleep(0.5)
+        read_screen(f"{label}-validate-click-{attempt}")
+        print(
+            f"The validation did not start after clicking Validate (attempt {attempt})"
+        )
+    raise UiTestFailure("the validation did not start after clicking Validate twice")
+
+
+def wait_for_report(output_dir, label):
+    deadline = time.monotonic() + VALIDATION_TIMEOUT_SECONDS
+    last_screen_check = 0.0
+    while not all((output_dir / f).exists() for f in ("report.json", "report.html")):
+        if time.monotonic() > deadline:
+            read_screen(f"{label}-validation-timeout")
+            raise UiTestFailure(f"no report after {VALIDATION_TIMEOUT_SECONDS}s")
+        if time.monotonic() - last_screen_check > 3:
+            last_screen_check = time.monotonic()
+            if error_dialog_shown(read_screen()):
+                read_screen(f"{label}-error-dialog")
+                raise UiTestFailure("the app showed 'A non-recoverable error occurred'")
+        time.sleep(0.5)
+    # Time for the browser to show the report in the screenshot.
+    time.sleep(2)
+    read_screen(f"{label}-report")
+
+
+class _LoopbackHTTPServer(http.server.ThreadingHTTPServer):
+    def server_bind(self):
+        # HTTPServer.server_bind looks up the host name, which makes macOS ask whether Python may
+        # find devices on local networks, and that prompt covers the app.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 def serve_folder(folder):
@@ -330,7 +405,7 @@ def serve_folder(folder):
     handler = functools.partial(
         http.server.SimpleHTTPRequestHandler, directory=str(folder)
     )
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    server = _LoopbackHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return f"http://127.0.0.1:{server.server_address[1]}"
 
@@ -366,6 +441,10 @@ def main():
         except Exception as e:
             print(f"::error::{label} ({source}): {type(e).__name__}: {e}")
             failed = True
+            try:
+                save_screenshot(grab_screen(), f"{label}-failure")
+            except Exception as screenshot_error:
+                print(f"No failure screenshot: {screenshot_error}")
         finally:
             quit_apps()
             if APP_LOG.exists():

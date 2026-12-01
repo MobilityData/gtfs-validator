@@ -38,8 +38,9 @@ Each validation:
 
 1. Opens the app and waits for the `GTFS Input` and `Output Directory` labels.
 2. Clicks the field under each label, replaces its text with the source and a new, empty output
-   directory, and checks that the source is shown in the field.
-3. Clicks **Validate** and waits up to 5 minutes for `report.json`.
+   directory, and checks that each value is shown in its field.
+3. Clicks **Validate** and checks that the validation starts, then waits up to 90 seconds for
+   `report.json` and `report.html`.
 4. Fails if the app shows its error dialog, if `report.html` or `report.json` is missing, if
    `system_errors.json` lists any error, if the report is for a different source than the one
    typed, or if the app log has `Error running validation` or an uncaught exception.
@@ -47,14 +48,16 @@ Each validation:
 
 Controls are found by reading the screen with OCR (Tesseract), using the labels a user sees, so
 the same steps work with each OS's look and feel. A change to those labels in
-`GtfsValidatorApp.properties` needs the same change in `ui_test.py`.
+`GtfsValidatorApp.properties` needs the same change in `ui_test.py`. A field that does not show its
+new value, or a validation that does not start after the click, is tried once more before the test
+fails.
 
 ## Reading a failure
 
 The job log has one group per input type (`zip`, `folder`, `url`) with the reason of each failure.
 The `UI test - <os>` artifact, uploaded also when the job fails, has one folder per installer with:
 
-- a screenshot of each step, numbered in order;
+- a screenshot of each step, numbered in order, and one at the moment of a failure;
 - the app log of each validation, for example `url-run.log`.
 
 ## Running it locally

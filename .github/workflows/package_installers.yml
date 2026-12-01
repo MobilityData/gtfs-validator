@@ -230,6 +230,7 @@ jobs:
   ui_test:
     name: UI test - ${{ matrix.os }}
     needs: build_push
+    timeout-minutes: 30
     # Each OS only needs its own installer, so it still runs when another OS failed to build.
     if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os }}
