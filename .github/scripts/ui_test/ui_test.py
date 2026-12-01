@@ -29,6 +29,7 @@ import zipfile
 
 import pyautogui
 import pytesseract
+from PIL import Image
 
 SCREENSHOTS_DIR = pathlib.Path(
     os.environ.get("UI_TEST_SCREENSHOTS", "ui-test-screenshots")
@@ -51,6 +52,7 @@ BROWSERS = {
 WINDOW_TIMEOUT_SECONDS = 90
 VALIDATION_TIMEOUT_SECONDS = 300
 QUIT_TIMEOUT_SECONDS = 15
+OCR_PIXELS_PER_POINT = 3
 
 # The fail-safe stops pyautogui when the pointer is in a screen corner, which is where a CI
 # desktop may leave it; no one is at the keyboard to need it.
@@ -68,8 +70,17 @@ class Screen:
 
     def __init__(self, image):
         self.image = image
-        # Screenshots are in pixels, clicks are in points (2 pixels per point on Retina).
+        # Screenshots are in pixels and clicks in points (2 pixels per point on Retina).
+        # Tesseract misreads the app's small text at 1 pixel per point, so the image is
+        # enlarged to OCR_PIXELS_PER_POINT first.
         scale = image.width / pyautogui.size().width
+        if scale < OCR_PIXELS_PER_POINT:
+            factor = OCR_PIXELS_PER_POINT / scale
+            image = image.convert("RGB").resize(
+                (round(image.width * factor), round(image.height * factor)),
+                Image.LANCZOS,
+            )
+            scale = OCR_PIXELS_PER_POINT
         data = pytesseract.image_to_data(image, output_type=pytesseract.Output.DICT)
         lines = {}
         for i, text in enumerate(data["text"]):
@@ -85,20 +96,27 @@ class Screen:
                 lines.setdefault(key, []).append((word, box))
         self.lines = list(lines.values())
 
-    def find(self, phrase, whole_line=False):
+    def find(self, phrase, not_after=None, below_right_of=None):
         """Returns the (left, top, right, bottom) box of `phrase` in screen points, or None.
 
-        With `whole_line`, the phrase must be the entire line, so a label such as
-        "Output Directory:" is not mistaken for the "Choose Output Directory..." button.
+        A match right after the word `not_after` is skipped, so the label "Output Directory:"
+        is not mistaken for the "Choose Output Directory..." button. Lines are not required to
+        hold only the phrase: OCR can merge text from windows behind the app into them.
+        With `below_right_of` (x, y), only matches right of x and below y count.
         """
         tokens = [_normalize(t) for t in phrase.split()]
         for words in self.lines:
-            if whole_line and len(words) != len(tokens):
-                continue
             for start in range(len(words) - len(tokens) + 1):
+                if not_after and start > 0 and words[start - 1][0] == not_after:
+                    continue
                 match = words[start : start + len(tokens)]
                 if [word for word, _ in match] == tokens:
                     boxes = [box for _, box in match]
+                    if below_right_of and (
+                        min(b[0] for b in boxes) < below_right_of[0]
+                        or min(b[1] for b in boxes) <= below_right_of[1]
+                    ):
+                        continue
                     return (
                         min(b[0] for b in boxes),
                         min(b[1] for b in boxes),
@@ -118,14 +136,18 @@ def _normalize(word):
     return re.sub(r"[^a-z0-9.\-]", "", word.lower()).rstrip(".")
 
 
+def save_screenshot(image, name):
+    global _step
+    _step += 1
+    SCREENSHOTS_DIR.mkdir(parents=True, exist_ok=True)
+    image.save(SCREENSHOTS_DIR / f"{_step:02d}-{name}.png")
+
+
 def read_screen(name=None):
     """Takes a screenshot, saved under `name` when given, and reads it."""
-    global _step
     image = pyautogui.screenshot()
     if name:
-        _step += 1
-        SCREENSHOTS_DIR.mkdir(parents=True, exist_ok=True)
-        image.save(SCREENSHOTS_DIR / f"{_step:02d}-{name}.png")
+        save_screenshot(image, name)
     return Screen(image)
 
 
@@ -134,9 +156,9 @@ def wait_for_text(phrases, timeout, name):
     deadline = time.monotonic() + timeout
     while True:
         screen = read_screen()
-        boxes = {p: screen.find(p, whole_line=True) for p in phrases}
+        boxes = {p: screen.find(p, not_after="choose") for p in phrases}
         if all(boxes.values()):
-            read_screen(name)
+            save_screenshot(screen.image, name)
             return boxes
         if time.monotonic() > deadline:
             read_screen(f"{name}-timeout")
@@ -273,7 +295,10 @@ def validate(app, source, label):
             f"'{typed}' is not in the GTFS Input field, a dialog may be covering the form"
         )
 
-    validate_box = screen.find("Validate")
+    # Only in the window, below the form: text such as a desktop icon's "GTFS Validator" label
+    # must not match.
+    form_end = boxes["Choose Output Directory"]
+    validate_box = screen.find("Validate", below_right_of=(form_end[0], form_end[3]))
     if not validate_box:
         raise UiTestFailure("Validate button not on screen")
     pyautogui.click(*center(validate_box))

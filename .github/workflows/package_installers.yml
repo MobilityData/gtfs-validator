@@ -289,6 +289,15 @@ jobs:
           launcher="$(dpkg -L "$(dpkg-deb -f "${deb}" Package)" | grep "/bin/GTFS Validator$" | grep -v "/lib/runtime/" | head -n 1)"
           echo "UI_TEST_APP=${launcher}" >> "$GITHUB_ENV"
           echo "UI_TEST_INSTALLER=deb" >> "$GITHUB_ENV"
+          # The app opens the report with the default browser and exits if none is set.
+          browser="$(find /usr/share/applications -maxdepth 1 -name 'firefox*.desktop' -printf '%f\n' | head -n 1)"
+          if [[ -z "${browser}" ]]; then
+            echo "::error::No Firefox .desktop entry to open the validation report with"
+            exit 1
+          fi
+          xdg-mime default "${browser}" text/html x-scheme-handler/http x-scheme-handler/https
+          # python-xlib, used by pyautogui, fails without this file even when the display needs no auth.
+          touch ~/.Xauthority
           Xvfb :99 -screen 0 1920x1080x24 &
           sleep 3
           DISPLAY=:99 fluxbox &
