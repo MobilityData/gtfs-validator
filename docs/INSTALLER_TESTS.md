@@ -47,7 +47,10 @@ Each validation:
 4. Fails if the app shows its error dialog, if `report.html` or `report.json` is missing, if
    `system_errors.json` lists any error, if the report is for a different source than the one
    typed, or if the app log has `Error running validation` or an uncaught exception.
-5. Closes the app and the browser that opened the report.
+5. Checks `report.json`: it has a validator version and the feed's files, counts agencies, routes,
+   stops and trips, and has the same counts and notices for the ZIP, the folder and the URL, which
+   hold the same feed.
+6. Closes the app and the browser that opened the report.
 
 Controls are found by reading the screen with OCR (Tesseract), using the labels a user sees, so
 the same steps work with each OS's look and feel. A change to those labels in

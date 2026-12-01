@@ -324,9 +324,41 @@ def check_system_errors(output_dir):
         raise UiTestFailure(f"the validation reported system errors: {codes}")
 
 
+def load_report(output_dir):
+    """Returns report.json, waiting briefly in case the app is still writing it."""
+    deadline = time.monotonic() + 10
+    while True:
+        try:
+            return json.loads((output_dir / "report.json").read_text())
+        except json.JSONDecodeError:
+            if time.monotonic() > deadline:
+                raise UiTestFailure("report.json is not valid JSON")
+            time.sleep(0.5)
+
+
+def check_report(report):
+    """Fails if the report does not describe a loaded feed; returns what all inputs must share.
+
+    The ZIP, the folder and the URL hold the same feed, so their counts and notices must match.
+    """
+    summary = report.get("summary", {})
+    counts = summary.get("counts") or {}
+    if not summary.get("validatorVersion"):
+        raise UiTestFailure("report.json has no validator version")
+    if not summary.get("files"):
+        raise UiTestFailure("report.json lists no feed files")
+    empty = [c for c in ("Agencies", "Routes", "Stops", "Trips") if not counts.get(c)]
+    if empty:
+        raise UiTestFailure(f"report.json counts no {', '.join(empty)}: {counts}")
+    notices = sorted(
+        (n.get("code"), n.get("totalNotices")) for n in report.get("notices", [])
+    )
+    return {"counts": counts, "notices": notices}
+
+
 def check_validated_source(output_dir, source):
     """Fails if the report is for another source, e.g. the one the app restored at startup."""
-    summary = json.loads((output_dir / "report.json").read_text()).get("summary", {})
+    summary = load_report(output_dir).get("summary", {})
     # A folder is reported as a URI with a trailing separator.
     validated = (summary.get("gtfsInput") or "").rstrip("/\\")
     is_url = re.compile(r"https?://")
@@ -395,7 +427,9 @@ def validate(app, source, label):
 
     check_system_errors(output_dir)
     check_validated_source(output_dir, source)
+    fingerprint = check_report(load_report(output_dir))
     check_app_log()
+    return fingerprint
 
 
 def error_dialog_shown(screen):
@@ -434,9 +468,6 @@ def wait_for_report(output_dir, label):
                 read_screen(f"{label}-error-dialog")
                 raise UiTestFailure("the app showed 'A non-recoverable error occurred'")
         time.sleep(0.5)
-    # Time for the browser to show the report in the screenshot.
-    time.sleep(2)
-    read_screen(f"{label}-report")
 
 
 class _LoopbackHTTPServer(http.server.ThreadingHTTPServer):
@@ -486,13 +517,21 @@ def main():
 
     print(f"Screen size {pyautogui.size()}, screenshots in {SCREENSHOTS_DIR}")
     failed = False
+    reference = None
     for label, source in feed_sources(args.feed).items():
         if label not in inputs:
             continue
         print(f"::group::{label}: {source}")
         try:
-            validate(args.app, source, label)
-            print(f"{label}: validation report written")
+            fingerprint = validate(args.app, source, label)
+            if reference is None:
+                reference = (label, fingerprint)
+            elif fingerprint != reference[1]:
+                raise UiTestFailure(
+                    f"the report differs from the {reference[0]} report: "
+                    f"{fingerprint} != {reference[1]}"
+                )
+            print(f"{label}: report checked, {fingerprint['counts']}")
         except Exception as e:
             print(f"::error::{label} ({source}): {type(e).__name__}: {e}")
             failed = True
