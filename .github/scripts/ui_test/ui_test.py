@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """Drives the installed GTFS Validator desktop app the way a user would.
 
-For each GTFS source it opens the app, types the source and an output directory into the form,
-clicks Validate and checks that a report was written. Controls are found by reading the screen
-with OCR, using the labels a user sees, so the same steps work with each OS's look and feel.
+The feed is validated three ways, the input types the app offers: the ZIP file, the feed
+extracted to a folder, and a URL served by a local HTTP server, so no external network is needed.
+For each one it opens the app, types the source and an output directory into the form, clicks
+Validate and checks the report. Controls are found by reading the screen with OCR, using the
+labels a user sees, so the same steps work with each OS's look and feel.
 
-Usage: ui_test.py --app <what a user opens> --source <path or URL> [--source ...]
+Usage: ui_test.py --app <what a user opens> --feed <GTFS zip>
   --app is the .app bundle on macOS, the Start menu shortcut on Windows and the launcher on Linux.
 """
 
 import argparse
+import functools
+import http.server
 import json
 import os
 import pathlib
@@ -19,7 +23,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+import zipfile
 
 import pyautogui
 import pytesseract
@@ -218,6 +224,18 @@ def check_system_errors(output_dir):
         raise UiTestFailure(f"the validation reported system errors: {codes}")
 
 
+def check_validated_source(output_dir, source):
+    """Fails if the report is for another source, e.g. the one the app restored at startup."""
+    summary = json.loads((output_dir / "report.json").read_text()).get("summary", {})
+    # A folder is reported as a URI with a trailing separator.
+    validated = (summary.get("gtfsInput") or "").rstrip("/\\")
+    is_url = re.compile(r"https?://")
+    if bool(is_url.match(validated)) != bool(
+        is_url.match(source)
+    ) or not validated.endswith(re.split(r"[/\\]", source)[-1]):
+        raise UiTestFailure(f"the report is for '{validated}', not for '{source}'")
+
+
 def check_app_log():
     if APP_LOG.exists():
         errors = [
@@ -278,19 +296,44 @@ def validate(app, source, label):
     if missing:
         raise UiTestFailure(f"{missing} not written to {output_dir}")
     check_system_errors(output_dir)
+    check_validated_source(output_dir, source)
     check_app_log()
+
+
+def serve_folder(folder):
+    """Serves `folder` over HTTP on a free port of 127.0.0.1; returns the base URL."""
+    handler = functools.partial(
+        http.server.SimpleHTTPRequestHandler, directory=str(folder)
+    )
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return f"http://127.0.0.1:{server.server_address[1]}"
+
+
+def feed_sources(feed):
+    """Returns the ZIP, an extracted folder and a local URL of `feed`, by label."""
+    feed = feed.resolve()
+    folder = (
+        pathlib.Path(tempfile.mkdtemp(prefix="ui-test-feed-")) / "sample-feed-folder"
+    )
+    with zipfile.ZipFile(feed) as archive:
+        archive.extractall(folder)
+    return {
+        "zip": str(feed),
+        "folder": str(folder),
+        "url": f"{serve_folder(feed.parent)}/{feed.name}",
+    }
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--app", required=True)
-    parser.add_argument("--source", action="append", required=True)
+    parser.add_argument("--feed", required=True, type=pathlib.Path)
     args = parser.parse_args()
 
     print(f"Screen size {pyautogui.size()}, screenshots in {SCREENSHOTS_DIR}")
     failed = False
-    for index, source in enumerate(args.source, start=1):
-        label = f"source{index}"
+    for label, source in feed_sources(args.feed).items():
         print(f"::group::{label}: {source}")
         try:
             validate(args.app, source, label)
