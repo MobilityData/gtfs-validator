@@ -5,7 +5,8 @@ For each GTFS source it opens the app, types the source and an output directory 
 clicks Validate and checks that a report was written. Controls are found by reading the screen
 with OCR, using the labels a user sees, so the same steps work with each OS's look and feel.
 
-Usage: ui_test.py --app <installed app> --source <path or URL> [--source ...]
+Usage: ui_test.py --app <what a user opens> --source <path or URL> [--source ...]
+  --app is the .app bundle on macOS, the Start menu shortcut on Windows and the launcher on Linux.
 """
 
 import argparse
@@ -29,11 +30,25 @@ SCREENSHOTS_DIR = pathlib.Path(
 # The app truncates this log each time it starts.
 APP_LOG = pathlib.Path.home() / "GtfsValidator" / "run.log"
 APP_LOG_ERRORS = re.compile(r"Error running validation|Uncaught application exception")
-APP_PROCESS = "GTFS Validator.app/Contents/MacOS/"
-IS_MAC = platform.system() == "Darwin"
+SYSTEM = platform.system()
+IS_MAC = SYSTEM == "Darwin"
+IS_WINDOWS = SYSTEM == "Windows"
+APP_EXE = "GTFS Validator.exe"
+# Matched exactly against the process name: matching the command line (pgrep -f) would also
+# match this script, whose --app argument contains the launcher path.
+APP_PROCESS = "GTFS Validator"
+BROWSERS = {
+    "Darwin": ["Safari"],
+    "Windows": ["msedge.exe", "chrome.exe", "firefox.exe"],
+    "Linux": ["firefox", "chrome"],
+}
 WINDOW_TIMEOUT_SECONDS = 90
 VALIDATION_TIMEOUT_SECONDS = 300
 QUIT_TIMEOUT_SECONDS = 15
+
+# The fail-safe stops pyautogui when the pointer is in a screen corner, which is where a CI
+# desktop may leave it; no one is at the keyboard to need it.
+pyautogui.FAILSAFE = False
 
 _step = 0
 
@@ -64,10 +79,16 @@ class Screen:
                 lines.setdefault(key, []).append((word, box))
         self.lines = list(lines.values())
 
-    def find(self, phrase):
-        """Returns the (left, top, right, bottom) box of `phrase` in screen points, or None."""
+    def find(self, phrase, whole_line=False):
+        """Returns the (left, top, right, bottom) box of `phrase` in screen points, or None.
+
+        With `whole_line`, the phrase must be the entire line, so a label such as
+        "Output Directory:" is not mistaken for the "Choose Output Directory..." button.
+        """
         tokens = [_normalize(t) for t in phrase.split()]
         for words in self.lines:
+            if whole_line and len(words) != len(tokens):
+                continue
             for start in range(len(words) - len(tokens) + 1):
                 match = words[start : start + len(tokens)]
                 if [word for word, _ in match] == tokens:
@@ -79,6 +100,11 @@ class Screen:
                         max(b[3] for b in boxes),
                     )
         return None
+
+    def contains(self, text):
+        """Whether `text` is part of a word on screen. OCR reads a whole path as one word."""
+        needle = _normalize(text)
+        return any(needle in word for words in self.lines for word, _ in words)
 
 
 def _normalize(word):
@@ -102,7 +128,7 @@ def wait_for_text(phrases, timeout, name):
     deadline = time.monotonic() + timeout
     while True:
         screen = read_screen()
-        boxes = {p: screen.find(p) for p in phrases}
+        boxes = {p: screen.find(p, whole_line=True) for p in phrases}
         if all(boxes.values()):
             read_screen(name)
             return boxes
@@ -129,29 +155,56 @@ def fill_field_between(label_box, button_box, text):
 def launch_app(app):
     if IS_MAC:
         subprocess.run(["open", "-a", app], check=True)
+    elif IS_WINDOWS:
+        os.startfile(app)
     else:
-        raise UiTestFailure(
-            f"launching the app is not implemented on {platform.system()}"
+        subprocess.Popen(
+            [app],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
         )
 
 
 def app_running():
+    if IS_WINDOWS:
+        tasks = subprocess.run(
+            ["tasklist", "/FI", f"IMAGENAME eq {APP_EXE}", "/NH"],
+            capture_output=True,
+            text=True,
+        ).stdout
+        return APP_EXE.lower() in tasks.lower()
     return (
-        subprocess.run(["pgrep", "-f", APP_PROCESS], capture_output=True).returncode
+        subprocess.run(["pgrep", "-x", APP_PROCESS], capture_output=True).returncode
         == 0
     )
 
 
+def kill_app():
+    if IS_WINDOWS:
+        subprocess.run(["taskkill", "/F", "/IM", APP_EXE], capture_output=True)
+    else:
+        subprocess.run(["pkill", "-9", "-x", APP_PROCESS], check=False)
+
+
 def quit_apps():
     if IS_MAC:
-        for name in ("GTFS Validator", "Safari"):
+        for name in ["GTFS Validator"] + BROWSERS[SYSTEM]:
             subprocess.run(["osascript", "-e", f'quit app "{name}"'], check=False)
+    elif IS_WINDOWS:
+        subprocess.run(["taskkill", "/IM", APP_EXE], capture_output=True)
+        for browser in BROWSERS[SYSTEM]:
+            subprocess.run(["taskkill", "/F", "/IM", browser], capture_output=True)
+    else:
+        subprocess.run(["pkill", "-x", APP_PROCESS], check=False)
+        for browser in BROWSERS[SYSTEM]:
+            subprocess.run(["pkill", "-f", browser], check=False)
     deadline = time.monotonic() + QUIT_TIMEOUT_SECONDS
     while app_running() and time.monotonic() < deadline:
         time.sleep(1)
     if app_running():
         print(f"The app did not quit within {QUIT_TIMEOUT_SECONDS}s, killing it")
-        subprocess.run(["pkill", "-9", "-f", APP_PROCESS], check=False)
+        kill_app()
         time.sleep(2)
 
 
@@ -196,9 +249,11 @@ def validate(app, source, label):
         boxes["Output Directory"], boxes["Choose Output Directory"], str(output_dir)
     )
     screen = read_screen(f"{label}-form-filled")
-    typed = pathlib.PurePosixPath(source).name
-    if not screen.find(typed):
-        print(f"::warning::{label}: '{typed}' not read back from the GTFS input field")
+    typed = re.split(r"[/\\]", source)[-1]
+    if not screen.contains(typed):
+        raise UiTestFailure(
+            f"'{typed}' is not in the GTFS Input field, a dialog may be covering the form"
+        )
 
     validate_box = screen.find("Validate")
     if not validate_box:
