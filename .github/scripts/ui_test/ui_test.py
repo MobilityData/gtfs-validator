@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""Drives the installed GTFS Validator desktop app the way a user would.
+
+For each GTFS source it opens the app, types the source and an output directory into the form,
+clicks Validate and checks that a report was written. Controls are found by reading the screen
+with OCR, using the labels a user sees, so the same steps work with each OS's look and feel.
+
+Usage: ui_test.py --app <installed app> --source <path or URL> [--source ...]
+"""
+
+import argparse
+import json
+import os
+import pathlib
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+import pyautogui
+import pytesseract
+
+SCREENSHOTS_DIR = pathlib.Path(
+    os.environ.get("UI_TEST_SCREENSHOTS", "ui-test-screenshots")
+)
+# The app truncates this log each time it starts.
+APP_LOG = pathlib.Path.home() / "GtfsValidator" / "run.log"
+APP_LOG_ERRORS = re.compile(r"Error running validation|Uncaught application exception")
+APP_PROCESS = "GTFS Validator.app/Contents/MacOS/"
+IS_MAC = platform.system() == "Darwin"
+WINDOW_TIMEOUT_SECONDS = 90
+VALIDATION_TIMEOUT_SECONDS = 300
+QUIT_TIMEOUT_SECONDS = 15
+
+_step = 0
+
+
+class UiTestFailure(Exception):
+    pass
+
+
+class Screen:
+    """A screenshot and the words OCR read on it."""
+
+    def __init__(self, image):
+        self.image = image
+        # Screenshots are in pixels, clicks are in points (2 pixels per point on Retina).
+        scale = image.width / pyautogui.size().width
+        data = pytesseract.image_to_data(image, output_type=pytesseract.Output.DICT)
+        lines = {}
+        for i, text in enumerate(data["text"]):
+            word = _normalize(text)
+            if word:
+                key = (data["block_num"][i], data["par_num"][i], data["line_num"][i])
+                box = (
+                    data["left"][i] / scale,
+                    data["top"][i] / scale,
+                    (data["left"][i] + data["width"][i]) / scale,
+                    (data["top"][i] + data["height"][i]) / scale,
+                )
+                lines.setdefault(key, []).append((word, box))
+        self.lines = list(lines.values())
+
+    def find(self, phrase):
+        """Returns the (left, top, right, bottom) box of `phrase` in screen points, or None."""
+        tokens = [_normalize(t) for t in phrase.split()]
+        for words in self.lines:
+            for start in range(len(words) - len(tokens) + 1):
+                match = words[start : start + len(tokens)]
+                if [word for word, _ in match] == tokens:
+                    boxes = [box for _, box in match]
+                    return (
+                        min(b[0] for b in boxes),
+                        min(b[1] for b in boxes),
+                        max(b[2] for b in boxes),
+                        max(b[3] for b in boxes),
+                    )
+        return None
+
+
+def _normalize(word):
+    # Trailing dots are dropped so "File..." matches "File"; inner ones stay for file names.
+    return re.sub(r"[^a-z0-9.\-]", "", word.lower()).rstrip(".")
+
+
+def read_screen(name=None):
+    """Takes a screenshot, saved under `name` when given, and reads it."""
+    global _step
+    image = pyautogui.screenshot()
+    if name:
+        _step += 1
+        SCREENSHOTS_DIR.mkdir(parents=True, exist_ok=True)
+        image.save(SCREENSHOTS_DIR / f"{_step:02d}-{name}.png")
+    return Screen(image)
+
+
+def wait_for_text(phrases, timeout, name):
+    """Waits until every phrase is on screen; returns their boxes."""
+    deadline = time.monotonic() + timeout
+    while True:
+        screen = read_screen()
+        boxes = {p: screen.find(p) for p in phrases}
+        if all(boxes.values()):
+            read_screen(name)
+            return boxes
+        if time.monotonic() > deadline:
+            read_screen(f"{name}-timeout")
+            missing = [p for p, box in boxes.items() if not box]
+            raise UiTestFailure(f"{missing} not on screen after {timeout}s")
+        time.sleep(2)
+
+
+def center(box):
+    return ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
+
+
+def fill_field_between(label_box, button_box, text):
+    """Fills the text field the app lays out between a section label and its chooser button."""
+    x = center(button_box)[0]
+    y = (label_box[3] + button_box[1]) / 2
+    pyautogui.click(x, y)
+    pyautogui.hotkey("command" if IS_MAC else "ctrl", "a")
+    pyautogui.write(text, interval=0.02)
+
+
+def launch_app(app):
+    if IS_MAC:
+        subprocess.run(["open", "-a", app], check=True)
+    else:
+        raise UiTestFailure(
+            f"launching the app is not implemented on {platform.system()}"
+        )
+
+
+def app_running():
+    return (
+        subprocess.run(["pgrep", "-f", APP_PROCESS], capture_output=True).returncode
+        == 0
+    )
+
+
+def quit_apps():
+    if IS_MAC:
+        for name in ("GTFS Validator", "Safari"):
+            subprocess.run(["osascript", "-e", f'quit app "{name}"'], check=False)
+    deadline = time.monotonic() + QUIT_TIMEOUT_SECONDS
+    while app_running() and time.monotonic() < deadline:
+        time.sleep(1)
+    if app_running():
+        print(f"The app did not quit within {QUIT_TIMEOUT_SECONDS}s, killing it")
+        subprocess.run(["pkill", "-9", "-f", APP_PROCESS], check=False)
+        time.sleep(2)
+
+
+def check_system_errors(output_dir):
+    system_errors = output_dir / "system_errors.json"
+    if not system_errors.exists():
+        raise UiTestFailure(f"system_errors.json not written to {output_dir}")
+    notices = json.loads(system_errors.read_text()).get("notices", [])
+    if notices:
+        codes = sorted({n.get("code", "?") for n in notices})
+        raise UiTestFailure(f"the validation reported system errors: {codes}")
+
+
+def check_app_log():
+    if APP_LOG.exists():
+        errors = [
+            line
+            for line in APP_LOG.read_text(errors="replace").splitlines()
+            if APP_LOG_ERRORS.search(line)
+        ]
+        if errors:
+            raise UiTestFailure(f"the app logged: {errors[0].strip()}")
+
+
+def validate(app, source, label):
+    output_dir = pathlib.Path(tempfile.mkdtemp(prefix=f"ui-test-{label}-"))
+
+    launch_app(app)
+    boxes = wait_for_text(
+        [
+            "GTFS Input",
+            "Choose Local File",
+            "Output Directory",
+            "Choose Output Directory",
+        ],
+        WINDOW_TIMEOUT_SECONDS,
+        f"{label}-window",
+    )
+
+    fill_field_between(boxes["GTFS Input"], boxes["Choose Local File"], source)
+    fill_field_between(
+        boxes["Output Directory"], boxes["Choose Output Directory"], str(output_dir)
+    )
+    screen = read_screen(f"{label}-form-filled")
+    typed = pathlib.PurePosixPath(source).name
+    if not screen.find(typed):
+        print(f"::warning::{label}: '{typed}' not read back from the GTFS input field")
+
+    validate_box = screen.find("Validate")
+    if not validate_box:
+        raise UiTestFailure("Validate button not on screen")
+    pyautogui.click(*center(validate_box))
+
+    deadline = time.monotonic() + VALIDATION_TIMEOUT_SECONDS
+    while not (output_dir / "report.json").exists():
+        if read_screen().find("non-recoverable error"):
+            read_screen(f"{label}-error-dialog")
+            raise UiTestFailure("the app showed 'A non-recoverable error occurred'")
+        if time.monotonic() > deadline:
+            read_screen(f"{label}-validation-timeout")
+            raise UiTestFailure(f"no report after {VALIDATION_TIMEOUT_SECONDS}s")
+        time.sleep(2)
+    time.sleep(5)
+    read_screen(f"{label}-report")
+
+    missing = [
+        f for f in ("report.html", "report.json") if not (output_dir / f).exists()
+    ]
+    if missing:
+        raise UiTestFailure(f"{missing} not written to {output_dir}")
+    check_system_errors(output_dir)
+    check_app_log()
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--app", required=True)
+    parser.add_argument("--source", action="append", required=True)
+    args = parser.parse_args()
+
+    print(f"Screen size {pyautogui.size()}, screenshots in {SCREENSHOTS_DIR}")
+    failed = False
+    for index, source in enumerate(args.source, start=1):
+        label = f"source{index}"
+        print(f"::group::{label}: {source}")
+        try:
+            validate(args.app, source, label)
+            print(f"{label}: validation report written")
+        except Exception as e:
+            print(f"::error::{label} ({source}): {type(e).__name__}: {e}")
+            failed = True
+        finally:
+            quit_apps()
+            if APP_LOG.exists():
+                SCREENSHOTS_DIR.mkdir(parents=True, exist_ok=True)
+                shutil.copy(APP_LOG, SCREENSHOTS_DIR / f"{label}-run.log")
+            print("::endgroup::")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,62 @@
+name: UI test trial
+
+on:
+  push:
+    branches: [ ci/ui-test-installers ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ui_test_macos:
+    name: UI test trial - macOS
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v6.3.0
+        with:
+          java-version: '17'
+          distribution: 'zulu'
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Build the app
+        run: ./gradlew jpackage -Psign-app=false
+
+      - name: Install the app
+        run: ditto "app/pkg/build/jpackage/GTFS Validator.app" "/Applications/GTFS Validator.app"
+
+      - name: Show granted accessibility and screen recording permissions
+        run: |
+          sw_vers
+          sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" \
+            "SELECT service, client, auth_value FROM access WHERE service IN ('kTCCServiceAccessibility', 'kTCCServiceScreenCapture', 'kTCCServicePostEvent')" || true
+
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Install UI test dependencies
+        run: |
+          brew install tesseract
+          pip install -r .github/scripts/ui_test/requirements.txt
+
+      - name: Validate a local feed and a feed from a URL through the UI
+        env:
+          UI_TEST_SCREENSHOTS: ${{ runner.temp }}/ui-test-screenshots
+        run: |
+          python .github/scripts/ui_test/ui_test.py \
+            --app "/Applications/GTFS Validator.app" \
+            --source "${GITHUB_WORKSPACE}/web/client/cypress/fixtures/sample-feed.zip" \
+            --source "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/web/client/cypress/fixtures/sample-feed.zip"
+
+      - name: Upload screenshots and app logs
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: UI test trial - macOS
+          path: ${{ runner.temp }}/ui-test-screenshots
