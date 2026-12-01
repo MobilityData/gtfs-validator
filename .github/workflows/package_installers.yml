@@ -261,6 +261,8 @@ jobs:
       - uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.12'
+          cache: pip
+          cache-dependency-path: .github/scripts/ui_test/requirements.txt
 
       - name: macOS - Install OCR and the app from the dmg
         if: runner.os == 'macOS'
