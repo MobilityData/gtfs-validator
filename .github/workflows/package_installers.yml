@@ -9,6 +9,7 @@ on:
       - '!.github/**'
       - '.github/workflows/package_installers.yml'
       - '.github/scripts/check_installers_launch.sh'
+      - '.github/scripts/ui_test/**'
   pull_request:
     branches: [ master ]
     paths:
@@ -17,6 +18,7 @@ on:
       - '!.github/**'
       - '.github/workflows/package_installers.yml'
       - '.github/scripts/check_installers_launch.sh'
+      - '.github/scripts/ui_test/**'
   release:
     types: [ prereleased, released ]
   workflow_dispatch:
@@ -54,9 +56,11 @@ jobs:
           # We need to download all tags so that the axion-release-plugin
           # can resolve the most recent version tag.
           fetch-depth: 0
+          # On pull requests, package the branch itself rather than its merge with master.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Get short commit hash
-        run: echo "SHORT_SHA=$(git rev-parse --short ${{ github.sha }})" >> $GITHUB_ENV
+        run: echo "SHORT_SHA=$(git rev-parse --short HEAD)" >> $GITHUB_ENV
 
       - name: Set up JDK ${{ env.java_version }}-${{ env.java_distribution }}
         uses: actions/setup-java@v6.3.0
@@ -224,3 +228,130 @@ jobs:
                 data: await fs.readFile(`./app/pkg/build/jpackage/${file}`)
               });            
             }
+
+  ui_test:
+    name: UI test - ${{ matrix.os }}
+    needs: build_push
+    timeout-minutes: 30
+    # Release assets are uploaded by build_push before this job runs, so a failure here cannot stop
+    # a release; it is reported without failing the release run, where a flaky OCR read would
+    # otherwise look like a broken release.
+    continue-on-error: ${{ github.event_name == 'release' }}
+    # Each OS only needs its own installer, so it still runs when another OS failed to build.
+    if: ${{ !cancelled() }}
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ macos-latest, windows-latest, ubuntu-latest ]
+    env:
+      PYTHONUNBUFFERED: '1'
+      UI_TEST_FEED: web/client/cypress/fixtures/sample-feed.zip
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Download the installers
+        uses: actions/download-artifact@v8
+        with:
+          name: Installer - ${{ matrix.os }}
+          path: installers
+
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: .github/scripts/ui_test/requirements.txt
+
+      - name: macOS - Install OCR and the app from the dmg
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: |
+          brew install tesseract
+          mount_point="${RUNNER_TEMP}/dmg"
+          mkdir -p "${mount_point}"
+          hdiutil attach -nobrowse -readonly -mountpoint "${mount_point}" installers/*.dmg
+          ditto "${mount_point}/GTFS Validator.app" "/Applications/GTFS Validator.app"
+          hdiutil detach "${mount_point}"
+          echo "UI_TEST_APP=/Applications/GTFS Validator.app" >> "$GITHUB_ENV"
+          echo "UI_TEST_INSTALLER=dmg" >> "$GITHUB_ENV"
+
+      - name: Windows - Install OCR and the app from the msi
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install tesseract -y --no-progress
+          "C:\Program Files\Tesseract-OCR" >> $env:GITHUB_PATH
+          $msi = Get-ChildItem installers/*.msi | Select-Object -First 1
+          $p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList '/i', "`"$($msi.FullName)`"", '/qn'
+          if ($p.ExitCode -ne 0) { throw "msiexec failed with exit code $($p.ExitCode)" }
+          $shortcut = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter "GTFS Validator.lnk" | Select-Object -First 1
+          if (-not $shortcut) { throw "GTFS Validator Start menu shortcut not found" }
+          "UI_TEST_APP=$($shortcut.FullName)" >> $env:GITHUB_ENV
+          "UI_TEST_INSTALLER=msi" >> $env:GITHUB_ENV
+
+      - name: Linux - Install OCR, a virtual display and the app from the deb
+        if: runner.os == 'Linux'
+        run: |
+          deb="$(find installers -maxdepth 1 -name '*.deb' | head -n 1)"
+          sudo apt-get update
+          # Java only offers Desktop.browse, which the app uses to open the report, when GTK is
+          # loaded and GIO's gvfs, running on a D-Bus session bus, handles http URIs.
+          sudo apt-get install -y --no-install-recommends "$(realpath "${deb}")" xvfb fluxbox tesseract-ocr \
+            libgtk-3-0t64 gvfs gvfs-backends dbus-x11
+          # The bundled runtime ships a second "bin/GTFS Validator" under lib/runtime.
+          launcher="$(dpkg -L "$(dpkg-deb -f "${deb}" Package)" | grep "/bin/GTFS Validator$" | grep -v "/lib/runtime/" | head -n 1)"
+          echo "UI_TEST_APP=${launcher}" >> "$GITHUB_ENV"
+          echo "UI_TEST_INSTALLER=deb" >> "$GITHUB_ENV"
+          # The app opens the report with the default browser and exits if none is set.
+          browser="$(find /usr/share/applications -maxdepth 1 -name 'firefox*.desktop' -printf '%f\n' | head -n 1)"
+          if [[ -z "${browser}" ]]; then
+            echo "::error::No Firefox .desktop entry to open the validation report with"
+            exit 1
+          fi
+          xdg-mime default "${browser}" text/html x-scheme-handler/http x-scheme-handler/https
+          eval "$(dbus-launch --sh-syntax)"
+          echo "DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS}" >> "$GITHUB_ENV"
+          # python-xlib, used by pyautogui, fails without this file even when the display needs no auth.
+          touch ~/.Xauthority
+          Xvfb :99 -screen 0 1920x1080x24 &
+          sleep 3
+          DISPLAY=:99 fluxbox &
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+
+      - name: Install UI test dependencies
+        run: pip install -r .github/scripts/ui_test/requirements.txt
+
+      - name: Validate a ZIP, a folder and a local URL through the UI
+        shell: bash
+        run: |
+          UI_TEST_SCREENSHOTS="${RUNNER_TEMP}/ui-test/${UI_TEST_INSTALLER}" \
+          python .github/scripts/ui_test/ui_test.py \
+            --app "${UI_TEST_APP}" \
+            --feed "${UI_TEST_FEED}"
+
+      - name: macOS - Reinstall the app from the pkg
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: |
+          rm -rf "/Applications/GTFS Validator.app"
+          sudo installer -pkg installers/*.pkg -target /
+
+      # The pkg installs the same app as the dmg, so one input type checks that it installs and runs.
+      - name: macOS - Validate a ZIP through the UI (pkg)
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: |
+          UI_TEST_SCREENSHOTS="${RUNNER_TEMP}/ui-test/pkg" \
+          python .github/scripts/ui_test/ui_test.py \
+            --app "${UI_TEST_APP}" \
+            --feed "${UI_TEST_FEED}" \
+            --inputs zip
+
+      - name: Upload screenshots and app logs
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: UI test - ${{ matrix.os }}
+          path: ${{ runner.temp }}/ui-test
