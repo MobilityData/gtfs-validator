@@ -7,4 +7,7 @@ runs:
   using: composite
   steps:
     - shell: bash
-      run: install -D -m 644 "$GITHUB_ACTION_PATH/maven-central-mirror.gradle" "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/maven-central-mirror.gradle"
+      run: |
+        init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+        mkdir -p "$init_dir"
+        cp "$GITHUB_ACTION_PATH/maven-central-mirror.gradle" "$init_dir/"
