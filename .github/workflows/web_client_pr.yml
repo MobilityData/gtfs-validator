@@ -39,6 +39,11 @@ jobs:
           # We use the zulu distribution, which is an OpenJDK distro.
           distribution: ${{ env.java_distribution }}
 
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Use a Maven Central mirror
+        uses: ./.github/actions/maven-central-mirror
+
       # for npm
       - uses: actions/setup-node@v7.1.0
         with:
