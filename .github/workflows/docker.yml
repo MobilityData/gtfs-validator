@@ -23,6 +23,8 @@ jobs:
 
       - name: Run Java tests
         uses: gradle/actions/setup-gradle@v6
+      - name: Use a Maven Central mirror
+        uses: ./.github/actions/maven-central-mirror
 
       - name: Generate aggregate test report
         run: ./gradlew testAggregateTestReport

@@ -84,6 +84,8 @@ jobs:
 
       - name: "Package GUI app installer with Gradle"
         uses: gradle/actions/setup-gradle@v6
+      - name: Use a Maven Central mirror
+        uses: ./.github/actions/maven-central-mirror
       - name: Run Gradle GUI packaging command on push or release
         run: ./gradlew jpackage -Psign-app=${{github.event_name == 'push' || github.event_name == 'release'}}
 
@@ -143,6 +145,8 @@ jobs:
       - name: Package cli and gui app jars with Gradle
         if: ${{ matrix.os == 'ubuntu-latest' }}
         uses: gradle/actions/setup-gradle@v6
+      - name: Use a Maven Central mirror
+        uses: ./.github/actions/maven-central-mirror
 
       - name: Produce shadowJar
         run: ./gradlew shadowJar
