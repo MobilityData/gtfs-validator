@@ -18,7 +18,7 @@ import org.gradle.internal.os.OperatingSystem
 
 plugins {
     id 'java'
-    id "de.jjohannes.extra-java-module-info" version "0.11"
+    id "org.gradlex.extra-java-module-info" version "1.14.2"
     id "org.beryx.jlink" version "3.2.1"
 }
 
@@ -49,6 +49,9 @@ extraJavaModuleInfo {
         requires('java.compiler')
         requires('java.desktop')
         requires('java.logging')
+        // Used by ValidationPerformanceTracker (memory/GC/thread metrics).
+        requires('java.management')
+        requires('jdk.management')
         requires('java.naming')
         requires('java.prefs')
         requires('java.security.jgss')
@@ -56,6 +59,19 @@ extraJavaModuleInfo {
         // Need for SSL support for network connections.
         requires('jdk.crypto.ec')
         requires('jdk.crypto.cryptoki')
+        // Used by HttpClient 5 (jdk.net.Sockets) when validating from a URL.
+        requires('jdk.net')
+
+        // A named module may only call ServiceLoader.load() for services it
+        // declares with `uses`. These are all the services that libraries
+        // bundled in the gui uber-jar look up.
+        uses('com.google.common.flogger.backend.system.BackendFactory')
+        uses('com.google.common.flogger.context.ContextDataProvider')
+        uses('com.google.common.flogger.backend.system.Clock')
+        uses('org.slf4j.spi.SLF4JServiceProvider')
+        uses('org.apache.commons.logging.LogFactory')
+        uses('org.apache.commons.compress.archivers.ArchiveStreamProvider')
+        uses('org.apache.commons.compress.compressors.CompressorStreamProvider')
   }
 }
 
