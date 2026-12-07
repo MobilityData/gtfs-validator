@@ -20,7 +20,9 @@ plugins {
     alias(libs.plugins.shadow.jar)
 }
 
-mainClassName = 'org.mobilitydata.gtfsvalidator.app.gui.Main'
+application {
+    mainClass = 'org.mobilitydata.gtfsvalidator.app.gui.Main'
+}
 
 dependencies {
     implementation project(':core')
@@ -30,7 +32,6 @@ dependencies {
     implementation libs.flogger.system.backend
     testImplementation libs.junit
     testImplementation libs.truth
-    testImplementation libs.truth.extension
     testImplementation libs.mockito.core
 }
 

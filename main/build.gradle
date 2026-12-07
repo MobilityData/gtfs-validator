@@ -41,6 +41,7 @@ dependencies {
     implementation libs.javax.inject
     implementation libs.gson
     implementation libs.guava
+    implementation libs.jspecify
     implementation libs.flogger
     implementation libs.flogger.system.backend
     implementation libs.univocity.parsers
@@ -51,7 +52,6 @@ dependencies {
     implementation libs.location.tech
     testImplementation libs.junit
     testImplementation libs.truth
-    testImplementation libs.truth.extension
     testImplementation libs.mockito.core
     testImplementation libs.jackson.databind
     testImplementation project(':processor:summary')
