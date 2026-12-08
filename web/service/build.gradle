@@ -68,8 +68,8 @@ dependencies {
 	implementation 'com.google.cloud:spring-cloud-gcp-starter-storage'
   implementation 'org.projectlombok:lombok:1.18.48'
   implementation 'org.projectlombok:lombok:1.18.48'
-  implementation 'io.sentry:sentry-spring-boot-starter:8.65.1'
-  implementation 'io.sentry:sentry-logback:8.65.1'
+  implementation 'io.sentry:sentry-spring-boot-starter:8.67.0'
+  implementation 'io.sentry:sentry-logback:8.67.0'
   implementation 'com.google.cloud:spring-cloud-gcp-starter-logging:3.7.9'
 
   testImplementation 'org.springframework.boot:spring-boot-starter-test'
