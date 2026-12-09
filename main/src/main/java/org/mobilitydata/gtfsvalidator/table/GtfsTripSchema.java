@@ -37,8 +37,8 @@ public interface GtfsTripSchema extends GtfsEntity {
   @Required
   String serviceId();
 
+  // Recommended, but checked in TripHeadsignPresenceValidator: demand-responsive trips are exempt.
   @MixedCase
-  @Recommended
   String tripHeadsign();
 
   @MixedCase
