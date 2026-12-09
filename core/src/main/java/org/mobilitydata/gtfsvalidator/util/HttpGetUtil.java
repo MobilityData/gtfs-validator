@@ -16,6 +16,7 @@
 
 package org.mobilitydata.gtfsvalidator.util;
 
+import com.google.common.collect.ImmutableMap;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.URISyntaxException;
@@ -51,7 +52,7 @@ public class HttpGetUtil {
     headers.put("Sec-Fetch-Dest", "document");
     headers.put("Sec-Fetch-Mode", "navigate");
     headers.put("Sec-Fetch-Site", "none");
-    return Map.copyOf(headers);
+    return ImmutableMap.copyOf(headers);
   }
 
   /**
