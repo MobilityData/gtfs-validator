@@ -3,14 +3,20 @@ name: Package Installers
 on:
   push:
     branches: [ master ]
-    paths-ignore:
-      - '**.md'
-      - '.github/**'
+    paths:
+      - '**'
+      - '!**.md'
+      - '!.github/**'
+      - '.github/workflows/package_installers.yml'
+      - '.github/scripts/check_installers_launch.sh'
   pull_request:
     branches: [ master ]
-    paths-ignore:
-      - '**.md'
-      - '.github/**'
+    paths:
+      - '**'
+      - '!**.md'
+      - '!.github/**'
+      - '.github/workflows/package_installers.yml'
+      - '.github/scripts/check_installers_launch.sh'
   release:
     types: [ prereleased, released ]
   workflow_dispatch:
@@ -164,6 +170,10 @@ jobs:
             ${{ env.MACOS_TARGET_DEST_PATH }}/*.dmg
             ${{ env.MACOS_TARGET_DEST_PATH }}/*.pkg
             ${{ env.MACOS_TARGET_DEST_PATH }}/*.deb
+
+      - name: "Check installers launch"
+        shell: bash
+        run: .github/scripts/check_installers_launch.sh "${{ env.MACOS_TARGET_DEST_PATH }}"
 
       - name: "Create zip files"
         shell: bash
