@@ -120,6 +120,48 @@ public class CsvTableLoaderTest {
     assertThat(loadedContainer).isEqualTo(mockContainer);
   }
 
+  private long csvParsingFailedLineIndex(String csv) {
+    var testTableDescriptor = spy(new GtfsTestTableDescriptor());
+    when(testTableDescriptor.createContainerForInvalidStatus(TableStatus.UNPARSABLE_ROWS))
+        .thenReturn(mockContainer);
+    when(validatorProvider.getTableHeaderValidator()).thenReturn(mock(TableHeaderValidator.class));
+    when(validatorProvider.getFieldValidator()).thenReturn(mock(GtfsFieldValidator.class));
+
+    CsvFileLoader.getInstance()
+        .load(testTableDescriptor, validatorProvider, toInputStream(csv), loaderNotices);
+
+    assertThat(validationNoticeTypes(loaderNotices)).containsExactly(CsvParsingFailedNotice.class);
+    return loaderNotices
+        .getValidationNotices()
+        .iterator()
+        .next()
+        .toJsonTree()
+        .getAsJsonObject()
+        .get("lineIndex")
+        .getAsLong();
+  }
+
+  @Test
+  public void csvParsingFailedNoticeReportsTheLineWithTheError() {
+    // The bad quote is on line 4 (the header is line 1), like row numbers in other notices.
+    assertThat(
+            csvParsingFailedLineIndex("id,code\ns1,a\ns2,b\ns3,\"Main \"Street\" Stop\"\ns4,c\n"))
+        .isEqualTo(4);
+  }
+
+  @Test
+  public void csvParsingFailedNoticeReportsTheLineWithTheError_crlf() {
+    assertThat(csvParsingFailedLineIndex("id,code\r\ns1,a\r\ns2,\"Main \"Street\" Stop\"\r\n"))
+        .isEqualTo(3);
+  }
+
+  @Test
+  public void csvParsingFailedNoticeReportsTheLineWithTheError_multilineValue() {
+    // Row 2 spans lines 2 and 3; the bad quote is on line 3.
+    assertThat(csvParsingFailedLineIndex("id,code\ns1,\"first\nsecond \"x\" third\"\ns2,b\n"))
+        .isEqualTo(3);
+  }
+
   @Test
   public void invalidRowLengthNotice() {
     var testTableDescriptor = spy(new GtfsTestTableDescriptor());
