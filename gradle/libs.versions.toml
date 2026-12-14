@@ -69,4 +69,4 @@ aspectjrt = { module = "org.aspectj:aspectjrt", version.ref = "aspectjrt" }
 aspectjrt-weaver = { module = "org.aspectj:aspectjweaver", version.ref = "aspectjrtweaver" }
 jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
 jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jacksonDatabind" }
-slf4j-jul = { module = "org.slf4j:slf4j-jdk14", version = "1.7.25" }
+slf4j-jul = { module = "org.slf4j:slf4j-jdk14", version = "2.0.20" }
