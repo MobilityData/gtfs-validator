@@ -15,10 +15,12 @@
  */
 package org.mobilitydata.gtfsvalidator.validator;
 
+import java.util.List;
 import javax.inject.Inject;
 import org.mobilitydata.gtfsvalidator.annotation.GtfsValidator;
 import org.mobilitydata.gtfsvalidator.notice.MissingRecommendedFieldNotice;
 import org.mobilitydata.gtfsvalidator.notice.NoticeContainer;
+import org.mobilitydata.gtfsvalidator.table.GtfsStopTime;
 import org.mobilitydata.gtfsvalidator.table.GtfsStopTimeTableContainer;
 import org.mobilitydata.gtfsvalidator.table.GtfsTrip;
 import org.mobilitydata.gtfsvalidator.table.GtfsTripTableContainer;
@@ -26,12 +28,10 @@ import org.mobilitydata.gtfsvalidator.table.GtfsTripTableContainer;
 /**
  * Checks that `trips.trip_headsign` has a value, except for demand-responsive trips.
  *
- * <p>A trip is treated as demand-responsive when one of its stop times uses a GTFS-Flex
+ * <p>A trip is treated as demand-responsive when all of its stop times use a GTFS-Flex
  * `location_id` or `location_group_id`. These trips usually have no fixed destination to show to
- * riders, so an empty headsign is expected.
- *
- * <p>Like the other recommended fields, nothing is reported when `trips.txt` has no `trip_headsign`
- * column.
+ * riders, so an empty headsign is expected. A trip that mixes fixed stops with flex zones still
+ * has a destination to show, so it is not exempt.
  *
  * <p>Generated notice: {@link MissingRecommendedFieldNotice}.
  */
@@ -49,9 +49,6 @@ public class TripHeadsignPresenceValidator extends FileValidator {
 
   @Override
   public void validate(NoticeContainer noticeContainer) {
-    if (!tripTable.hasColumn(GtfsTrip.TRIP_HEADSIGN_FIELD_NAME)) {
-      return;
-    }
     for (GtfsTrip trip : tripTable.getEntities()) {
       if (trip.hasTripHeadsign() || isDemandResponsive(trip)) {
         continue;
@@ -63,7 +60,9 @@ public class TripHeadsignPresenceValidator extends FileValidator {
   }
 
   private boolean isDemandResponsive(GtfsTrip trip) {
-    return stopTimeTable.byTripId(trip.tripId()).stream()
-        .anyMatch(stopTime -> stopTime.hasLocationId() || stopTime.hasLocationGroupId());
+    List<GtfsStopTime> stopTimes = stopTimeTable.byTripId(trip.tripId());
+    return !stopTimes.isEmpty()
+        && stopTimes.stream()
+            .allMatch(stopTime -> stopTime.hasLocationId() || stopTime.hasLocationGroupId());
   }
 }

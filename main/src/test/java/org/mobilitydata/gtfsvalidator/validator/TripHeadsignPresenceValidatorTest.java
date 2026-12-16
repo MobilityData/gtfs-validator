@@ -106,7 +106,7 @@ public class TripHeadsignPresenceValidatorTest {
   }
 
   @Test
-  public void emptyHeadsignOnTripMixingStopsAndLocationsGeneratesNoNotice() {
+  public void emptyHeadsignOnTripMixingStopsAndLocationsGeneratesNotice() {
     assertThat(
             generateNotices(
                 HEADER_WITH_HEADSIGN,
@@ -119,7 +119,9 @@ public class TripHeadsignPresenceValidatorTest {
                         .setLocationId("zone_1")
                         .setStopSequence(2)
                         .build())))
-        .isEmpty();
+        .containsExactly(
+            new MissingRecommendedFieldNotice(
+                GtfsTrip.FILENAME, 2, GtfsTrip.TRIP_HEADSIGN_FIELD_NAME));
   }
 
   @Test
@@ -143,13 +145,15 @@ public class TripHeadsignPresenceValidatorTest {
   }
 
   @Test
-  public void missingHeadsignColumnGeneratesNoNotice() {
+  public void missingHeadsignColumnGeneratesNotice() {
     assertThat(
             generateNotices(
                 HEADER_WITHOUT_HEADSIGN,
                 ImmutableList.of(createTrip(2, "t1", null)),
                 ImmutableList.of(stopAtStop("t1", "stop_a", 1), stopAtStop("t1", "stop_b", 2))))
-        .isEmpty();
+        .containsExactly(
+            new MissingRecommendedFieldNotice(
+                GtfsTrip.FILENAME, 2, GtfsTrip.TRIP_HEADSIGN_FIELD_NAME));
   }
 
   private static List<ValidationNotice> generateNotices(
