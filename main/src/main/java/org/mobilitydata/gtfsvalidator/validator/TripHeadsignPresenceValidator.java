@@ -30,8 +30,8 @@ import org.mobilitydata.gtfsvalidator.table.GtfsTripTableContainer;
  *
  * <p>A trip is treated as demand-responsive when all of its stop times use a GTFS-Flex
  * `location_id` or `location_group_id`. These trips usually have no fixed destination to show to
- * riders, so an empty headsign is expected. A trip that mixes fixed stops with flex zones still
- * has a destination to show, so it is not exempt.
+ * riders, so an empty headsign is expected. A trip that mixes fixed stops with flex zones still has
+ * a destination to show, so it is not exempt.
  *
  * <p>Generated notice: {@link MissingRecommendedFieldNotice}.
  */
