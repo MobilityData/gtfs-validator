@@ -33,6 +33,8 @@ import org.mobilitydata.gtfsvalidator.table.GtfsAgencyTableContainer;
 import org.mobilitydata.gtfsvalidator.table.GtfsFeedContainer;
 import org.mobilitydata.gtfsvalidator.table.GtfsFeedInfo;
 import org.mobilitydata.gtfsvalidator.table.GtfsFeedInfoTableContainer;
+import org.mobilitydata.gtfsvalidator.table.GtfsNotice;
+import org.mobilitydata.gtfsvalidator.table.GtfsNoticeTableContainer;
 import org.mobilitydata.gtfsvalidator.table.GtfsStopTime;
 import org.mobilitydata.gtfsvalidator.table.GtfsStopTimeTableContainer;
 import org.mobilitydata.gtfsvalidator.table.GtfsTranslation;
@@ -48,6 +50,11 @@ import org.mobilitydata.gtfsvalidator.validator.TranslationFieldAndReferenceVali
 public final class TranslationFieldAndReferenceValidatorTest {
   private static final GtfsAgency AGENCY =
       new GtfsAgency.Builder().setAgencyId("agency0").setAgencyName("Agency Zero").build();
+  private static final GtfsNotice NOTICE =
+      new GtfsNotice.Builder()
+          .setNoticeId("notice0")
+          .setDisplayText("Dining car available")
+          .build();
   private static final GtfsStopTime STOP_TIME =
       new GtfsStopTime.Builder().setTripId("trip0").setStopSequence(0).build();
   private static final GtfsFeedInfo FEED_INFO =
@@ -76,6 +83,7 @@ public final class TranslationFieldAndReferenceValidatorTest {
                 ImmutableList.of(
                     translationTable,
                     GtfsAgencyTableContainer.forEntities(ImmutableList.of(AGENCY), noticeContainer),
+                    GtfsNoticeTableContainer.forEntities(ImmutableList.of(NOTICE), noticeContainer),
                     GtfsStopTimeTableContainer.forEntities(
                         ImmutableList.of(STOP_TIME), noticeContainer),
                     GtfsFeedInfoTableContainer.forEntities(
@@ -217,6 +225,22 @@ public final class TranslationFieldAndReferenceValidatorTest {
     assertThat(
             generateNotices(new CsvHeader(NEW_FORMAT_CSV_HEADERS), ImmutableList.of(translation)))
         .isEmpty();
+  }
+
+  @Test
+  public void noticeTranslation_checksNoticeId() {
+    GtfsTranslation.Builder translation =
+        new GtfsTranslation.Builder()
+            .setTableName("notices")
+            .setFieldName("display_text")
+            .setLanguage(Locale.FRENCH);
+    GtfsTranslation valid = translation.setCsvRowNumber(2).setRecordId("notice0").build();
+    GtfsTranslation unknown = translation.setCsvRowNumber(3).setRecordId("missing").build();
+
+    assertThat(
+            generateNotices(
+                new CsvHeader(NEW_FORMAT_CSV_HEADERS), ImmutableList.of(valid, unknown)))
+        .containsExactly(new TranslationForeignKeyViolationNotice(unknown));
   }
 
   @Test
