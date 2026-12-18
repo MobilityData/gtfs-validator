@@ -97,6 +97,8 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
+      - name: Use a Maven Central mirror
+        uses: ./.github/actions/maven-central-mirror
       - name: Package comparator jar with Gradle
         run: ./gradlew :output-comparator:shadowJar
       - name: Persist comparator snapshot jar
@@ -160,6 +162,17 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
+      # The reference commit can predate the mirror action, so it comes from the workflow's commit.
+      - name: Check out CI actions
+        uses: actions/checkout@v7.0.1
+        with:
+          sparse-checkout: .github/actions
+          path: .ci-actions
+          persist-credentials: false
+      - name: Use a Maven Central mirror
+        uses: ./.ci-actions/.github/actions/maven-central-mirror
+      - name: Remove CI actions checkout
+        run: rm -rf .ci-actions
       - name: Package cli app jar with Gradle
         run: ./gradlew shadowJar
       # queue_runner.sh passes --skip_validator_update, which older validators reject on every feed.
