@@ -1046,6 +1046,43 @@ public class FeedMetadataTest {
   }
 
   @Test
+  public void unparsableFiles_listsTablesWithUnparsableRows() {
+    FeedMetadata metadata = new FeedMetadata();
+    metadata.setTableMetaData(
+        java.util.Map.of(
+            "stops.txt",
+            new TableMetadata("stops.txt", TableStatus.PARSABLE_HEADERS_AND_ROWS, 3),
+            "shapes.txt",
+            new TableMetadata("shapes.txt", TableStatus.UNPARSABLE_ROWS, 0),
+            "stop_times.txt",
+            new TableMetadata("stop_times.txt", TableStatus.UNPARSABLE_ROWS, 0),
+            "agency.txt",
+            new TableMetadata("agency.txt", TableStatus.MISSING_FILE, 0)));
+
+    assertThat(metadata.unparsableFiles())
+        .containsExactly("shapes.txt", "stop_times.txt")
+        .inOrder();
+  }
+
+  @Test
+  public void unparsableFiles_emptyWhenNoTableHasUnparsableRows() {
+    FeedMetadata metadata = new FeedMetadata();
+    metadata.setTableMetaData(
+        java.util.Map.of(
+            "stops.txt",
+            new TableMetadata("stops.txt", TableStatus.PARSABLE_HEADERS_AND_ROWS, 3),
+            "agency.txt",
+            new TableMetadata("agency.txt", TableStatus.INVALID_HEADERS, 0)));
+
+    assertThat(metadata.unparsableFiles()).isEmpty();
+  }
+
+  @Test
+  public void unparsableFiles_nullWhenTableMetadataIsMissing() {
+    assertThat(new FeedMetadata().unparsableFiles()).isNull();
+  }
+
+  @Test
   public void omitsFixedStopsDemandResponseTransitFeatureWhenStopTimesWithNoLocationGroupId()
       throws IOException, InterruptedException {
     createDataFile(

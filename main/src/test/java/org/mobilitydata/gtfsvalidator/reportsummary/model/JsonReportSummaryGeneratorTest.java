@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.Test;
@@ -93,6 +94,7 @@ public class JsonReportSummaryGeneratorTest {
             new FeatureMetadata("Feature2", null),
             true);
     feedMetadata.validationTimeSeconds = 100.0;
+    when(feedMetadata.unparsableFiles()).thenReturn(List.of());
     return feedMetadata;
   }
 
@@ -143,9 +145,23 @@ public class JsonReportSummaryGeneratorTest {
             + "{\"name\":\"agency1\",\"url\":\"some URL 1\",\"phone\":\"phone1\",\"email\":\"email1\", \"timezone\":\"America/Los_Angeles\"}],"
             + "\"files\":[\"file1\",\"file2\"],"
             + "\"counts\":{\"Shapes\":1,\"Trips\":2},"
-            + "\"gtfsFeatures\":[\"Feature2\"]}";
+            + "\"gtfsFeatures\":[\"Feature2\"],"
+            + "\"unparsableFiles\":[]}";
 
     assertEquals(JsonParser.parseString(expected), gson.toJsonTree(summaryGenerator.summary));
+  }
+
+  @Test
+  public void withFeedMetadataIncludesUnparsableFiles() throws Exception {
+    FeedMetadata feedMetadata = generateFeedMetaData();
+    when(feedMetadata.unparsableFiles()).thenReturn(List.of("agency.txt", "stop_times.txt"));
+    JsonReportSummaryGenerator summaryGenerator =
+        new JsonReportSummaryGenerator(
+            feedMetadata, generateValidationRunnerConfig(), versionInfo, "now");
+
+    assertEquals(
+        JsonParser.parseString("[\"agency.txt\",\"stop_times.txt\"]"),
+        gson.toJsonTree(summaryGenerator.summary).getAsJsonObject().get("unparsableFiles"));
   }
 
   @Test
@@ -190,7 +206,8 @@ public class JsonReportSummaryGeneratorTest {
             + "{\"name\":\"agency1\",\"url\":\"some URL 1\",\"phone\":\"phone1\",\"email\":\"email1\",\"timezone\":\"America/Los_Angeles\"}],"
             + "\"files\":[\"file1\",\"file2\"],"
             + "\"counts\":{\"Shapes\":1,\"Trips\":2},"
-            + "\"gtfsFeatures\":[\"Feature2\"]}";
+            + "\"gtfsFeatures\":[\"Feature2\"],"
+            + "\"unparsableFiles\":[]}";
 
     assertEquals(JsonParser.parseString(expected), gson.toJsonTree(summaryGenerator.summary));
   }

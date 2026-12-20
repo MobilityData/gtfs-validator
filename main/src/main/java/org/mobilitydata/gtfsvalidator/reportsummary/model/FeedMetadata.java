@@ -832,6 +832,24 @@ public class FeedMetadata {
     this.tableMetaData = tableMetaData;
   }
 
+  /**
+   * Files whose table status is {@link TableStatus#UNPARSABLE_ROWS}: headers parsed, but at least
+   * one row could not be parsed. Returns {@code null} when table metadata is unavailable.
+   */
+  public List<String> unparsableFiles() {
+    List<String> files = new ArrayList<>();
+    if (tableMetaData == null) {
+      return null;
+    }
+    for (TableMetadata table : tableMetaData.values()) {
+      if (table.getTableStatus() == TableStatus.UNPARSABLE_ROWS) {
+        files.add(table.getFilename());
+      }
+    }
+    Collections.sort(files);
+    return files;
+  }
+
   public void setFilenames(ImmutableSortedSet<String> filenames) {
     this.filenames = filenames;
   }
