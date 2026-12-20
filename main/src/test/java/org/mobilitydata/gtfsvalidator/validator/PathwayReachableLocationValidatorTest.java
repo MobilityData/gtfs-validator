@@ -37,6 +37,7 @@ import org.mobilitydata.gtfsvalidator.table.GtfsPathway;
 import org.mobilitydata.gtfsvalidator.table.GtfsPathwayIsBidirectional;
 import org.mobilitydata.gtfsvalidator.table.GtfsPathwayTableContainer;
 import org.mobilitydata.gtfsvalidator.table.GtfsStop;
+import org.mobilitydata.gtfsvalidator.table.GtfsStopAccess;
 import org.mobilitydata.gtfsvalidator.table.GtfsStopTableContainer;
 import org.mobilitydata.gtfsvalidator.validator.PathwayReachableLocationValidator.PathwayUnreachableLocationNotice;
 
@@ -90,6 +91,39 @@ public final class PathwayReachableLocationValidatorTest {
         .setParentStation(rowToStopId(parentRow))
         .setStopName(locationType.name() + csvRowNumber)
         .build();
+  }
+
+  @Test
+  public void platformWithDirectStreetAccess_isExemptFromReachability() {
+    GtfsStop street =
+        new GtfsStop.Builder()
+            .setCsvRowNumber(13)
+            .setStopId(rowToStopId(13))
+            .setLocationType(STOP)
+            .setParentStation(rowToStopId(10))
+            .setStopAccess(GtfsStopAccess.NOT_ACCESSIBLE_VIA_PATHWAYS)
+            .build();
+    GtfsStop viaStation =
+        new GtfsStop.Builder()
+            .setCsvRowNumber(14)
+            .setStopId(rowToStopId(14))
+            .setLocationType(STOP)
+            .setParentStation(rowToStopId(10))
+            .setStopAccess(GtfsStopAccess.ACCESSIBLE_VIA_PATHWAYS)
+            .build();
+    GtfsStop unspecified = createChildLocation(15, STOP, 10);
+    List<GtfsStop> stops =
+        ImmutableList.of(
+            createLocation(10, STATION),
+            createChildLocation(11, ENTRANCE, 10),
+            createChildLocation(12, STOP, 10),
+            street,
+            viaStation,
+            unspecified);
+    assertThat(generateNotices(ImmutableList.of(createPathway(11, 12, BIDIRECTIONAL)), stops))
+        .containsExactly(
+            new PathwayUnreachableLocationNotice(viaStation, false, false),
+            new PathwayUnreachableLocationNotice(unspecified, false, false));
   }
 
   @Test
