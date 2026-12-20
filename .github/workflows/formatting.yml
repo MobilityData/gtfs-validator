@@ -22,6 +22,11 @@ jobs:
           java-version: ${{ env.java_version }}
           distribution: ${{ env.java_distribution }}
 
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Use a Maven Central mirror
+        uses: ./.github/actions/maven-central-mirror
+
       - name: Run Spotless Check
         run: |
           ./gradlew spotlessCheck --quiet --continue 2>&1 | tee spotless-output.txt
