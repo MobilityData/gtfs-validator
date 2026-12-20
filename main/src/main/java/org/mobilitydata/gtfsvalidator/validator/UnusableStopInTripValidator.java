@@ -1,6 +1,6 @@
 package org.mobilitydata.gtfsvalidator.validator;
 
-import static org.mobilitydata.gtfsvalidator.notice.SeverityLevel.INFO;
+import static org.mobilitydata.gtfsvalidator.notice.SeverityLevel.WARNING;
 
 import org.mobilitydata.gtfsvalidator.annotation.GtfsValidationNotice;
 import org.mobilitydata.gtfsvalidator.annotation.GtfsValidationNotice.FileRefs;
@@ -12,19 +12,23 @@ import org.mobilitydata.gtfsvalidator.table.GtfsStopTime;
 import org.mobilitydata.gtfsvalidator.table.GtfsStopTimeSchema;
 
 /**
- * Validates that each stop time allows riders to board or alight.
+ * Validates that each stop time referencing a stop allows riders to board or alight.
  *
- * <p>Generated notice: {@link UnusableStopNotice}.
+ * <p>Generated notice: {@link UnusableStopInTripNotice}.
  */
 @GtfsValidator
-public class UnusableStopValidator extends SingleEntityValidator<GtfsStopTime> {
+public class UnusableStopInTripValidator extends SingleEntityValidator<GtfsStopTime> {
 
   @Override
   public void validate(GtfsStopTime stopTime, NoticeContainer noticeContainer) {
+    // GTFS-Flex rows that use location_id or location_group_id are covered by separate rules.
+    if (!stopTime.hasStopId()) {
+      return;
+    }
     if (stopTime.pickupType() == GtfsPickupDropOff.NOT_AVAILABLE
         && stopTime.dropOffType() == GtfsPickupDropOff.NOT_AVAILABLE) {
       noticeContainer.addValidationNotice(
-          new UnusableStopNotice(
+          new UnusableStopInTripNotice(
               stopTime.csvRowNumber(),
               stopTime.stopId(),
               stopTime.tripId(),
@@ -33,13 +37,14 @@ public class UnusableStopValidator extends SingleEntityValidator<GtfsStopTime> {
   }
 
   /**
-   * A stop time has neither pickup nor drop-off available.
+   * A stop in a trip has neither pickup nor drop-off available.
    *
-   * <p>Both `pickup_type` and `drop_off_type` are `1` (not available), so riders cannot board or
-   * alight at this stop for this trip.
+   * <p>The `stop_times.txt` record references a `stop_id`, and both `pickup_type` and
+   * `drop_off_type` are `1` (not available), so riders cannot board or alight at this stop for this
+   * trip.
    */
-  @GtfsValidationNotice(severity = INFO, files = @FileRefs(GtfsStopTimeSchema.class))
-  static class UnusableStopNotice extends ValidationNotice {
+  @GtfsValidationNotice(severity = WARNING, files = @FileRefs(GtfsStopTimeSchema.class))
+  static class UnusableStopInTripNotice extends ValidationNotice {
 
     /** The row number of the faulty record. */
     private final int csvRowNumber;
@@ -53,7 +58,7 @@ public class UnusableStopValidator extends SingleEntityValidator<GtfsStopTime> {
     /** The `stop_times.stop_sequence` of the faulty record. */
     private final int stopSequence;
 
-    UnusableStopNotice(int csvRowNumber, String stopId, String tripId, int stopSequence) {
+    UnusableStopInTripNotice(int csvRowNumber, String stopId, String tripId, int stopSequence) {
       this.csvRowNumber = csvRowNumber;
       this.stopId = stopId;
       this.tripId = tripId;

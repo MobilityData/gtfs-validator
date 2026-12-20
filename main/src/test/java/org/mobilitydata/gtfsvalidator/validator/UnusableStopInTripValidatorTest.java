@@ -10,14 +10,14 @@ import org.mobilitydata.gtfsvalidator.notice.NoticeContainer;
 import org.mobilitydata.gtfsvalidator.notice.ValidationNotice;
 import org.mobilitydata.gtfsvalidator.table.GtfsPickupDropOff;
 import org.mobilitydata.gtfsvalidator.table.GtfsStopTime;
-import org.mobilitydata.gtfsvalidator.validator.UnusableStopValidator.UnusableStopNotice;
+import org.mobilitydata.gtfsvalidator.validator.UnusableStopInTripValidator.UnusableStopInTripNotice;
 
 @RunWith(JUnit4.class)
-public class UnusableStopValidatorTest {
+public class UnusableStopInTripValidatorTest {
 
   private static List<ValidationNotice> generateNotices(GtfsStopTime stopTime) {
     NoticeContainer noticeContainer = new NoticeContainer();
-    new UnusableStopValidator().validate(stopTime, noticeContainer);
+    new UnusableStopInTripValidator().validate(stopTime, noticeContainer);
     return noticeContainer.getValidationNotices();
   }
 
@@ -38,7 +38,7 @@ public class UnusableStopValidatorTest {
     assertThat(
             generateNotices(
                 createStopTime(GtfsPickupDropOff.NOT_AVAILABLE, GtfsPickupDropOff.NOT_AVAILABLE)))
-        .containsExactly(new UnusableStopNotice(2, "s1", "t1", 3));
+        .containsExactly(new UnusableStopInTripNotice(2, "s1", "t1", 3));
   }
 
   @Test
@@ -62,6 +62,34 @@ public class UnusableStopValidatorTest {
             .setTripId("t1")
             .setStopId("s1")
             .setStopSequence(3)
+            .build();
+    assertThat(generateNotices(stopTime)).isEmpty();
+  }
+
+  @Test
+  public void flexLocationWithNoPickupAndNoDropOff_noNotice() {
+    GtfsStopTime stopTime =
+        new GtfsStopTime.Builder()
+            .setCsvRowNumber(2)
+            .setTripId("t1")
+            .setLocationId("l1")
+            .setStopSequence(3)
+            .setPickupType(GtfsPickupDropOff.NOT_AVAILABLE)
+            .setDropOffType(GtfsPickupDropOff.NOT_AVAILABLE)
+            .build();
+    assertThat(generateNotices(stopTime)).isEmpty();
+  }
+
+  @Test
+  public void flexLocationGroupWithNoPickupAndNoDropOff_noNotice() {
+    GtfsStopTime stopTime =
+        new GtfsStopTime.Builder()
+            .setCsvRowNumber(2)
+            .setTripId("t1")
+            .setLocationGroupId("g1")
+            .setStopSequence(3)
+            .setPickupType(GtfsPickupDropOff.NOT_AVAILABLE)
+            .setDropOffType(GtfsPickupDropOff.NOT_AVAILABLE)
             .build();
     assertThat(generateNotices(stopTime)).isEmpty();
   }
