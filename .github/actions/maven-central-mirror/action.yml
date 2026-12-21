@@ -1,0 +1,13 @@
+name: Use a Maven Central mirror
+description: >
+  Makes Gradle resolve plugins and dependencies from Google's Maven Central mirror before Maven
+  Central and the Gradle Plugin Portal, which rate limit CI runners with 429 responses. Applies
+  to the CI runner only; local builds are unchanged.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+        mkdir -p "$init_dir"
+        cp "$GITHUB_ACTION_PATH/maven-central-mirror.gradle" "$init_dir/"

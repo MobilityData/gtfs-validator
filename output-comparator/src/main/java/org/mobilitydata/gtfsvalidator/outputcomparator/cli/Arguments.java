@@ -87,6 +87,13 @@ public class Arguments {
   private float percentCorruptedSourcesThreshold;
 
   @Parameter(
+      names = {"--report_only"},
+      description =
+          "Reports the differences without pass or fail: the thresholds are not checked and the"
+              + " exit code does not depend on them.")
+  private boolean reportOnly;
+
+  @Parameter(
       names = {"--run_id"},
       description = "Id of the run from GitHub workflow.",
       required = false)
@@ -97,6 +104,12 @@ public class Arguments {
       description = "SHA fingerprint of the GitHub commit.",
       required = false)
   private String commitSha;
+
+  @Parameter(
+      names = {"--reference_commit_sha"},
+      description = "SHA fingerprint of the commit the reference validator was built from.",
+      required = false)
+  private String referenceCommitSha;
 
   public String getReportDirectory() {
     return reportDirectory;
@@ -162,6 +175,14 @@ public class Arguments {
     this.percentCorruptedSourcesThreshold = percentCorruptedSourcesThreshold;
   }
 
+  public boolean isReportOnly() {
+    return reportOnly;
+  }
+
+  public void setReportOnly(boolean reportOnly) {
+    this.reportOnly = reportOnly;
+  }
+
   public Optional<String> getRunId() {
     return Optional.ofNullable(runId);
   }
@@ -176,6 +197,14 @@ public class Arguments {
 
   public void setCommitSha(String commitSha) {
     this.commitSha = commitSha;
+  }
+
+  public Optional<String> getReferenceCommitSha() {
+    return Optional.ofNullable(referenceCommitSha);
+  }
+
+  public void setReferenceCommitSha(String referenceCommitSha) {
+    this.referenceCommitSha = referenceCommitSha;
   }
 
   public String getReferenceSystemErrorsName() {
