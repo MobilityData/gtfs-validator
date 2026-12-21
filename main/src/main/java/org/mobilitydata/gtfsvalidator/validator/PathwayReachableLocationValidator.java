@@ -54,7 +54,8 @@ import org.mobilitydata.gtfsvalidator.util.StopUtil;
  *
  * <p>Notices are not reported for platforms that have boarding areas since such platforms may not
  * have incident pathways. Instead, notices are reported for the boarding areas.
- * Platforms with direct street access (stop_access=1) are also exempt.
+ *
+ * <p>Platforms with direct street access (stop_access=1) are also exempt.
  */
 @GtfsValidator
 public class PathwayReachableLocationValidator extends FileValidator {
@@ -85,12 +86,14 @@ public class PathwayReachableLocationValidator extends FileValidator {
           && stationsWithPathways.contains(includingStation.get().stopId()))) {
         continue;
       }
+      // Emit notices only for generic nodes, boarding areas and platforms that do not have boarding
+      // areas.
       // Platforms with direct street access (stop_access=1) must not have incident pathways.
-      if (!(location.locationType().equals(GENERIC_NODE)
-          || location.locationType().equals(BOARDING_AREA)
-          || (location.locationType().equals(STOP)
-              && location.stopAccess() != NOT_ACCESSIBLE_VIA_PATHWAYS
-              && stopTable.byParentStation(location.stopId()).isEmpty()))) {
+      if (location.locationType() != GENERIC_NODE
+          && location.locationType() != BOARDING_AREA
+          && (location.locationType() != STOP
+              || location.stopAccess() == NOT_ACCESSIBLE_VIA_PATHWAYS
+              || !stopTable.byParentStation(location.stopId()).isEmpty())) {
         continue;
       }
       boolean hasEntrance = locationsHavingEntrances.contains(location.stopId());
@@ -171,7 +174,8 @@ public class PathwayReachableLocationValidator extends FileValidator {
    *
    * <p>Notices are not reported for platforms that have boarding areas since such platforms may not
    * have incident pathways. Instead, notices are reported for the boarding areas.
-   * Platforms with direct street access (stop_access=1) are also exempt.
+   *
+   * <p>Platforms with direct street access (stop_access=1) are also exempt.
    */
   @GtfsValidationNotice(
       severity = ERROR,
