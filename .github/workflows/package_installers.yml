@@ -56,8 +56,6 @@ jobs:
           # We need to download all tags so that the axion-release-plugin
           # can resolve the most recent version tag.
           fetch-depth: 0
-          # On pull requests, package the branch itself rather than its merge with master.
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Get short commit hash
         run: echo "SHORT_SHA=$(git rev-parse --short HEAD)" >> $GITHUB_ENV
@@ -253,8 +251,6 @@ jobs:
       UI_TEST_FEED: web/client/cypress/fixtures/sample-feed.zip
     steps:
       - uses: actions/checkout@v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Download the installers
         uses: actions/download-artifact@v8
