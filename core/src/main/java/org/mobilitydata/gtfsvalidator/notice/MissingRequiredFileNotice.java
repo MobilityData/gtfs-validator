@@ -24,6 +24,9 @@ import org.mobilitydata.gtfsvalidator.annotation.GtfsValidationNotice.SectionRef
 /**
  * A required file is missing.
  *
+ * <p>If `notices.txt` contains any notices, `notice_assignments.txt` must contain at least one
+ * assignment.
+ *
  * <p>If this notice is triggered for every core file, it might be a problem with the input. To
  * create a zip file from the GTFS `.txt` files: select all the `.txt` files, right-click, and
  * compress. Do not compress the folder containing the files.
