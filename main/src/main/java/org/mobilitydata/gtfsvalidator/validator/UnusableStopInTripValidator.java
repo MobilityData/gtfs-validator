@@ -36,6 +36,16 @@ public class UnusableStopInTripValidator extends SingleEntityValidator<GtfsStopT
     }
   }
 
+  @Override
+  public boolean shouldCallValidate(ColumnInspector header) {
+    // pickup_type and drop_off_type default to 0 (regularly scheduled) when absent, so a notice is
+    // only possible when stop_id and both columns are present.
+    return header != null
+        && header.hasColumn(GtfsStopTime.STOP_ID_FIELD_NAME)
+        && header.hasColumn(GtfsStopTime.PICKUP_TYPE_FIELD_NAME)
+        && header.hasColumn(GtfsStopTime.DROP_OFF_TYPE_FIELD_NAME);
+  }
+
   /**
    * A stop in a trip has neither pickup nor drop-off available.
    *

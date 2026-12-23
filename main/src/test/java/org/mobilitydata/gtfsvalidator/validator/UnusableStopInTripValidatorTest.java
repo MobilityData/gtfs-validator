@@ -3,6 +3,7 @@ package org.mobilitydata.gtfsvalidator.validator;
 import static com.google.common.truth.Truth.assertThat;
 
 import java.util.List;
+import java.util.Set;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
@@ -92,5 +93,36 @@ public class UnusableStopInTripValidatorTest {
             .setDropOffType(GtfsPickupDropOff.NOT_AVAILABLE)
             .build();
     assertThat(generateNotices(stopTime)).isEmpty();
+  }
+
+  private static boolean shouldCallValidate(String... columns) {
+    Set<String> present = Set.of(columns);
+    return new UnusableStopInTripValidator().shouldCallValidate(present::contains);
+  }
+
+  @Test
+  public void shouldCallValidate_trueWhenStopIdAndBothTypeColumnsPresent() {
+    assertThat(
+            shouldCallValidate(
+                GtfsStopTime.STOP_ID_FIELD_NAME,
+                GtfsStopTime.PICKUP_TYPE_FIELD_NAME,
+                GtfsStopTime.DROP_OFF_TYPE_FIELD_NAME))
+        .isTrue();
+  }
+
+  @Test
+  public void shouldCallValidate_falseWhenAnyRequiredColumnMissing() {
+    assertThat(
+            shouldCallValidate(
+                GtfsStopTime.PICKUP_TYPE_FIELD_NAME, GtfsStopTime.DROP_OFF_TYPE_FIELD_NAME))
+        .isFalse();
+    assertThat(
+            shouldCallValidate(
+                GtfsStopTime.STOP_ID_FIELD_NAME, GtfsStopTime.DROP_OFF_TYPE_FIELD_NAME))
+        .isFalse();
+    assertThat(
+            shouldCallValidate(
+                GtfsStopTime.STOP_ID_FIELD_NAME, GtfsStopTime.PICKUP_TYPE_FIELD_NAME))
+        .isFalse();
   }
 }
