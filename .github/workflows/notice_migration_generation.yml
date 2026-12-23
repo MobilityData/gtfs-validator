@@ -34,6 +34,11 @@ jobs:
           java-version: ${{ env.java_version }}
           distribution: ${{ env.java_distribution }}
 
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Use a Maven Central mirror
+        uses: ./.github/actions/maven-central-mirror
+
       - name: Get previous release version
         # The script will set the PREVIOUS_VERSION environment variable
         run: python3 scripts/notice-migration-generator/get_previous_release.py
@@ -79,7 +84,7 @@ jobs:
           echo "EOF" >> $GITHUB_ENV
 
       - name: Create PR
-        uses: peter-evans/create-pull-request@v8.1.3
+        uses: peter-evans/create-pull-request@v8.1.4
         with:
           base: master
           commit-message: "docs: Automated update of NOTICE_MIGRATION.md"

@@ -23,6 +23,8 @@ jobs:
 
       - name: Run Java tests
         uses: gradle/actions/setup-gradle@v6
+      - name: Use a Maven Central mirror
+        uses: ./.github/actions/maven-central-mirror
 
       - name: Generate aggregate test report
         run: ./gradlew testAggregateTestReport
@@ -50,6 +52,10 @@ jobs:
         with:
           java-version: ${{ env.java_version }}
           distribution: ${{ env.java_distribution }}
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Use a Maven Central mirror
+        uses: ./.github/actions/maven-central-mirror
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4.4.0
       - name: Set up Docker Buildx
@@ -100,6 +106,7 @@ jobs:
         with:
           context: .
           file: ./Dockerfile
+          build-contexts: gradle-init=.github/actions/maven-central-mirror
           build-args: |
             VERSION_TAG=${{ steps.prep.outputs.version }}
           load: true
@@ -125,6 +132,10 @@ jobs:
         with:
           java-version: ${{ env.java_version }}
           distribution: ${{ env.java_distribution }}
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Use a Maven Central mirror
+        uses: ./.github/actions/maven-central-mirror
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4.4.0
       - name: Set up Docker Buildx
@@ -170,6 +181,7 @@ jobs:
         with:
           context: .
           file: ./Dockerfile
+          build-contexts: gradle-init=.github/actions/maven-central-mirror
           build-args: |
             VERSION_TAG=${{ steps.prep.outputs.version }}
           push: true
