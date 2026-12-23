@@ -15,5 +15,37 @@
     "percentCorruptedSourcesThreshold": 2.0,
     "aboveThreshold": true
   },
-  "validationPerformance": []
+  "validationPerformance": [],
+  "unparsableRows": {
+    "feedCount": 0,
+    "feeds": [],
+    "unavailableFeedCount": 5,
+    "unavailableFeeds": [
+      {
+        "sourceId": "source-id-1",
+        "sourceUrl": "url1",
+        "files": []
+      },
+      {
+        "sourceId": "source-id-2",
+        "sourceUrl": "url2",
+        "files": []
+      },
+      {
+        "sourceId": "source-id-3",
+        "sourceUrl": "url3",
+        "files": []
+      },
+      {
+        "sourceId": "source-id-4",
+        "sourceUrl": "url4",
+        "files": []
+      },
+      {
+        "sourceId": "source-id-5",
+        "sourceUrl": "url5",
+        "files": []
+      }
+    ]
+  }
 }

@@ -96,6 +96,12 @@ public class JsonReportSummary {
   public final List<String> gtfsFeatures;
 
   /**
+   * Files that failed to parse some rows ({@code UNPARSABLE_ROWS}). Empty when no tables have
+   * {@code UNPARSABLE_ROWS} status, or {@code null} when the relevant metadata is unavailable.
+   */
+  public final List<String> unparsableFiles;
+
+  /**
    * Creates a summary without performance metrics. Kept so that code built against earlier versions
    * of the validator still compiles.
    */
@@ -135,7 +141,8 @@ public class JsonReportSummary {
         memoryUsageRecords,
         null,
         jsonReportCounts,
-        gtfsFeatures);
+        gtfsFeatures,
+        null);
   }
 
   public JsonReportSummary(
@@ -157,6 +164,48 @@ public class JsonReportSummary {
       ValidationPerformanceMetrics performanceMetrics,
       JsonReportCounts jsonReportCounts,
       List<String> gtfsFeatures) {
+    this(
+        validatorVersion,
+        validatedAt,
+        gtfsInput,
+        threads,
+        outputDirectory,
+        systemErrorsReportName,
+        validationReportName,
+        htmlReportName,
+        countryCode,
+        dateForValidation,
+        feedInfo,
+        agencies,
+        files,
+        validationTimeSeconds,
+        memoryUsageRecords,
+        performanceMetrics,
+        jsonReportCounts,
+        gtfsFeatures,
+        null);
+  }
+
+  public JsonReportSummary(
+      String validatorVersion,
+      String validatedAt,
+      String gtfsInput,
+      int threads,
+      String outputDirectory,
+      String systemErrorsReportName,
+      String validationReportName,
+      String htmlReportName,
+      String countryCode,
+      String dateForValidation,
+      JsonReportFeedInfo feedInfo,
+      List<JsonReportAgencyMetadata> agencies,
+      Set<String> files,
+      Double validationTimeSeconds,
+      List<MemoryUsage> memoryUsageRecords,
+      ValidationPerformanceMetrics performanceMetrics,
+      JsonReportCounts jsonReportCounts,
+      List<String> gtfsFeatures,
+      List<String> unparsableFiles) {
     this.validatorVersion = validatorVersion;
     this.validatedAt = validatedAt;
     this.gtfsInput = gtfsInput;
@@ -175,5 +224,6 @@ public class JsonReportSummary {
     this.performanceMetrics = performanceMetrics;
     this.jsonReportCounts = jsonReportCounts;
     this.gtfsFeatures = gtfsFeatures;
+    this.unparsableFiles = unparsableFiles;
   }
 }

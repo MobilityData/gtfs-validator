@@ -38,7 +38,10 @@ reports are gathered in a single folder (`output`) and compared - the percentage
 is output to the console.  The final acceptance test report is output at `acceptance_report.json`.
 It includes a summary of both new notice types and dropped notice types.  It also contains a list of
 "corrupted" sources: sources that could not be taken into account while generating the acceptance test 
-report because of I/O errors, or missing file.  
+report because of I/O errors, or missing file. The same report lists feeds whose latest validation
+found unparsable rows, grouped by file, so maintainers can see how common those parse failures are.
+A latest report whose `summary.unparsableFiles` field is missing or unreadable is listed separately.
+That feed is not treated as having no unparsable rows.
 
 To finish with, a comment that sums up the acceptance test result is issued on the PR.
 
@@ -95,6 +98,18 @@ Example output:
     "aboveThreshold": false,
     "corruptedSourcesCount": 2,
     "maxPercentageCorruptedSources": 2
+  },
+  "unparsableRows": {
+    "feedCount": 1,
+    "feeds": [
+      {
+        "sourceId": "source-id-3",
+        "sourceUrl": "url to the latest version of the dataset issued by source-id-3",
+        "files": ["stop_times.txt"]
+      }
+    ],
+    "unavailableFeedCount": 0,
+    "unavailableFeeds": []
   }
 }
 ```

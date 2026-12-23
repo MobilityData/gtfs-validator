@@ -23,6 +23,8 @@ public abstract class AcceptanceReport {
 
   public abstract List<ValidationPerformance> validationPerformance();
 
+  public abstract UnparsableRowsSummary unparsableRows();
+
   public static AcceptanceReport create(
       List<ChangedNotice> newErrors,
       List<ChangedNotice> droppedErrors,
@@ -31,7 +33,8 @@ public abstract class AcceptanceReport {
       List<ChangedNotice> newInfoNotices,
       List<ChangedNotice> droppedInfoNotices,
       CorruptedSources corruptedSources,
-      List<ValidationPerformance> validationPerformance) {
+      List<ValidationPerformance> validationPerformance,
+      UnparsableRowsSummary unparsableRows) {
     return new AutoValue_AcceptanceReport(
         newErrors,
         droppedErrors,
@@ -40,6 +43,7 @@ public abstract class AcceptanceReport {
         newInfoNotices,
         droppedInfoNotices,
         corruptedSources,
-        validationPerformance);
+        validationPerformance,
+        unparsableRows);
   }
 }

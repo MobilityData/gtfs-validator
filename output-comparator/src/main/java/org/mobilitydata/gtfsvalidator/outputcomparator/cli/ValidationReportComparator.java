@@ -13,6 +13,7 @@ import org.mobilitydata.gtfsvalidator.notice.SeverityLevel;
 import org.mobilitydata.gtfsvalidator.outputcomparator.io.ChangedNoticesCollector;
 import org.mobilitydata.gtfsvalidator.outputcomparator.io.CorruptedSourcesCollector;
 import org.mobilitydata.gtfsvalidator.outputcomparator.io.OutOfMemorySourcesCollector;
+import org.mobilitydata.gtfsvalidator.outputcomparator.io.UnparsableRowsCollector;
 import org.mobilitydata.gtfsvalidator.outputcomparator.io.ValidationPerformanceCollector;
 import org.mobilitydata.gtfsvalidator.outputcomparator.model.FeedRun;
 import org.mobilitydata.gtfsvalidator.outputcomparator.model.SourceUrlContainer;
@@ -77,6 +78,7 @@ public class ValidationReportComparator {
         new OutOfMemorySourcesCollector(args.getPercentCorruptedSourcesThreshold());
     ValidationPerformanceCollector validationPerformanceCollector =
         new ValidationPerformanceCollector();
+    UnparsableRowsCollector unparsableRowsCollector = new UnparsableRowsCollector();
 
     for (File file : reportDirs) {
       String sourceId = file.getName();
@@ -104,6 +106,9 @@ public class ValidationReportComparator {
         oomSources.addOomSource(sourceId, refOom, latestOom);
         continue;
       }
+      // Unparsable-row reporting uses the latest report when it exists, including sources that
+      // later fail the notice comparison because the reference report is missing or unreadable.
+      unparsableRowsCollector.addLatestReport(sourceId, sourceUrl, latestReportPath);
       corruptedSources.addSource();
       // in case a validation report does not exist for a sourceId we add the sourceId to
       // the list of corrupted sources
@@ -165,7 +170,8 @@ public class ValidationReportComparator {
             newInfoNotices.getChangedNotices(),
             droppedInfoNotices.getChangedNotices(),
             corruptedSources.toReport(),
-            validationPerformanceCollector.toReport());
+            validationPerformanceCollector.toReport(),
+            unparsableRowsCollector.toReport());
 
     boolean failure =
         !args.isReportOnly()
@@ -190,6 +196,7 @@ public class ValidationReportComparator {
             corruptedSources,
             oomSources,
             validationPerformanceCollector,
+            unparsableRowsCollector,
             args);
 
     return Result.create(report, reportSummaryString, failure);
@@ -266,6 +273,7 @@ public class ValidationReportComparator {
       CorruptedSourcesCollector corruptedSources,
       OutOfMemorySourcesCollector oomSources,
       ValidationPerformanceCollector validationPerformanceCollector,
+      UnparsableRowsCollector unparsableRowsCollector,
       Arguments args) {
     StringBuilder b = new StringBuilder();
     b.append("## \uD83D\uDCDD Acceptance Test Report\n");
@@ -308,6 +316,7 @@ public class ValidationReportComparator {
         .append("\n\n");
     b.append(corruptedSources.generateLogString()).append("\n").append("\n");
     b.append(oomSources.generateLogString(args.isReportOnly())).append("\n").append("\n");
+    b.append(unparsableRowsCollector.generateLogString()).append("\n").append("\n");
     b.append(validationPerformanceCollector.generateLogString()).append("\n");
     return b.toString();
   }

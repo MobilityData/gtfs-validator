@@ -61,7 +61,8 @@ public class JsonReportSummaryGenerator {
                     .filter(Map.Entry::getValue)
                     .map(Map.Entry::getKey)
                     .map(FeatureMetadata::getFeatureName)
-                    .collect(Collectors.toList()));
+                    .collect(Collectors.toList()),
+            feedMetadata != null ? feedMetadata.unparsableFiles() : null);
 
     if (config == null) {
       logger.atSevere().log(

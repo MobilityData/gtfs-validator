@@ -29,6 +29,7 @@ import org.mobilitydata.gtfsvalidator.outputcomparator.model.report.AcceptanceRe
 import org.mobilitydata.gtfsvalidator.outputcomparator.model.report.AffectedSource;
 import org.mobilitydata.gtfsvalidator.outputcomparator.model.report.ChangedNotice;
 import org.mobilitydata.gtfsvalidator.outputcomparator.model.report.CorruptedSources;
+import org.mobilitydata.gtfsvalidator.outputcomparator.model.report.UnparsableFileFeed;
 
 public class ValidationReportComparatorTest {
 
@@ -106,6 +107,58 @@ public class ValidationReportComparatorTest {
     assertThat(corruptedSources.sourceIdCount()).isEqualTo(4);
     assertThat(corruptedSources.corruptedSourcesCount()).isEqualTo(1);
     assertThat(corruptedSources.corruptedSources()).containsExactly("feed-id-c");
+    assertThat(report.unparsableRows().feedCount()).isEqualTo(0);
+    assertThat(report.unparsableRows().feeds()).isEmpty();
+    // These fixture reports have no summary.unparsableFiles field.
+    assertThat(report.unparsableRows().unavailableFeedCount()).isEqualTo(4);
+  }
+
+  @Test
+  public void unparsableRows_areGroupedByFeedAndFile() throws IOException {
+    Arguments args = defaultArgs();
+    File clean =
+        constructBeforeAndAfterReports(
+            "feed-id-a",
+            ImmutableList.of(new MissingRequiredFileNotice("a.txt")),
+            ImmutableList.of(new MissingRequiredFileNotice("a.txt")));
+    File unparsable =
+        constructBeforeAndAfterReports(
+            "feed-id-b",
+            ImmutableList.of(new MissingRequiredFileNotice("a.txt")),
+            ImmutableList.of(new MissingRequiredFileNotice("a.txt")));
+    writeUnparsableLatestReport(
+        unparsable.toPath().resolve(LATEST_REPORT_NAME), "stop_times.txt", "shapes.txt");
+    File corruptedLatestOnly = new File(reportsDir.getRoot(), "feed-id-c");
+    corruptedLatestOnly.mkdirs();
+    writeUnparsableLatestReport(
+        corruptedLatestOnly.toPath().resolve(LATEST_REPORT_NAME), "agency.txt");
+
+    SourceUrlContainer sourceUrlContainer =
+        new SourceUrlContainer(
+            ImmutableMap.of(
+                "feed-id-a", "url-a",
+                "feed-id-b", "url-b",
+                "feed-id-c", "url-c"));
+
+    Result result =
+        new ValidationReportComparator()
+            .compareValidationRuns(
+                args, ImmutableList.of(clean, unparsable, corruptedLatestOnly), sourceUrlContainer);
+
+    assertThat(result.report().unparsableRows().feedCount()).isEqualTo(2);
+    assertThat(result.report().unparsableRows().feeds())
+        .containsExactly(
+            UnparsableFileFeed.create(
+                "feed-id-b", "url-b", ImmutableList.of("shapes.txt", "stop_times.txt")),
+            UnparsableFileFeed.create("feed-id-c", "url-c", ImmutableList.of("agency.txt")))
+        .inOrder();
+    assertThat(result.reportSummary()).contains("2 feed(s) had unparsable rows.");
+    assertThat(result.reportSummary()).contains("| feed-id-b | shapes.txt, stop_times.txt |");
+    assertThat(result.reportSummary()).contains("| feed-id-c | agency.txt |");
+    assertThat(result.reportSummary())
+        .contains("Unparsable-row metadata was unavailable for 1 feed(s).");
+    assertThat(result.report().unparsableRows().unavailableFeedCount()).isEqualTo(1);
+    assertThat(result.report().corruptedSources().corruptedSources()).containsExactly("feed-id-c");
   }
 
   @Test
@@ -168,6 +221,15 @@ public class ValidationReportComparatorTest {
                 + "0 out of 2 sources (~0 %) are corrupted.\n\n\n\n"
                 + "### 💾 Out of Memory Check\n"
                 + "No datasets experienced an OutOfMemoryError.\n\n\n"
+                + "### Unparsable rows\n"
+                + "No feeds with available unparsable-row metadata had unparsable rows.\n"
+                + "Unparsable-row metadata was unavailable for 2 feed(s).\n"
+                + "<details>\n"
+                + "<summary>Feeds with unavailable unparsable-row metadata</summary>\n\n"
+                + "- feed-id-a\n"
+                + "- feed-id-b\n"
+                + "\n"
+                + "</details>\n\n"
                 + "### ⏱️ Performance Assessment\n\n"
                 + "No performance data to compare.\n\n");
   }
@@ -612,5 +674,19 @@ public class ValidationReportComparatorTest {
         new NoticeContainer().addValidationNotices(afterNotices).exportValidationNotices(),
         reportDir.resolve(LATEST_REPORT_NAME));
     return reportDir.toFile();
+  }
+
+  private static void writeUnparsableLatestReport(Path latestReport, String... files)
+      throws IOException {
+    com.google.gson.JsonObject root = new com.google.gson.JsonObject();
+    com.google.gson.JsonObject summary = new com.google.gson.JsonObject();
+    com.google.gson.JsonArray fileArray = new com.google.gson.JsonArray();
+    for (String file : files) {
+      fileArray.add(file);
+    }
+    summary.add("unparsableFiles", fileArray);
+    root.add("summary", summary);
+    root.add("notices", new com.google.gson.JsonArray());
+    Files.writeString(latestReport, root.toString());
   }
 }

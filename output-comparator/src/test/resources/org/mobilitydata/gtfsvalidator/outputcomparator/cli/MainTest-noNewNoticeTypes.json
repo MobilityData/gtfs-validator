@@ -12,5 +12,17 @@
     "percentCorruptedSourcesThreshold": 5.0,
     "aboveThreshold": false
   },
-  "validationPerformance": []
+  "validationPerformance": [],
+  "unparsableRows": {
+    "feedCount": 0,
+    "feeds": [],
+    "unavailableFeedCount": 1,
+    "unavailableFeeds": [
+      {
+        "sourceId": "source-id-1",
+        "sourceUrl": "url1",
+        "files": []
+      }
+    ]
+  }
 }
