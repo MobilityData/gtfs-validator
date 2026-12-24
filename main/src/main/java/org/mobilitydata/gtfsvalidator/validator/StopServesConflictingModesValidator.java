@@ -95,10 +95,6 @@ public class StopServesConflictingModesValidator extends FileValidator {
 
   @Override
   public void validate(NoticeContainer noticeContainer) {
-    if (!shouldCallValidate()) {
-      return;
-    }
-
     for (GtfsStop stop : stopTable.getEntities()) {
       if (!stop.hasStopId()
           || stop.stopId().isEmpty()

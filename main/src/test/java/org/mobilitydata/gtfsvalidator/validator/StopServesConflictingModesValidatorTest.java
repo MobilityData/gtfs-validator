@@ -383,7 +383,10 @@ public class StopServesConflictingModesValidatorTest {
 
     List<ValidationNotice> validate() {
       NoticeContainer notices = new NoticeContainer();
-      validator().validate(notices);
+      StopServesConflictingModesValidator validator = validator();
+      if (validator.shouldCallValidate()) {
+        validator.validate(notices);
+      }
       return notices.getValidationNotices();
     }
   }
