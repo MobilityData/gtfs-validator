@@ -38,7 +38,7 @@ public class CsvParsingFailedNotice extends ValidationNotice {
   /** The column index where the exception occurred. */
   private final long columnIndex;
 
-  /** The line number where the exception occurred. */
+  /** The line number where the exception occurred (1-based, the header is line 1). */
   private final long lineIndex;
 
   /** The detailed message describing the error, and the internal state of the parser/writer. */
@@ -57,7 +57,10 @@ public class CsvParsingFailedNotice extends ValidationNotice {
     this.filename = filename;
     this.charIndex = exception.getCharIndex();
     this.columnIndex = exception.getColumnIndex();
-    this.lineIndex = exception.getLineIndex();
+    // Univocity counts the line separators read so far, so the line being parsed is 0-based.
+    // Other notices use 1-based row numbers, so shift it to match what users see in an editor.
+    long parserLine = exception.getLineIndex();
+    this.lineIndex = parserLine >= 0 ? parserLine + 1 : parserLine;
     this.message = Strings.nullToEmpty(exception.getMessage());
     this.parsedContent = Strings.nullToEmpty(exception.getParsedContent());
   }
