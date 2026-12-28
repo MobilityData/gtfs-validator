@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.mobilitydata.gtfsvalidator.notice.NoticeContainer;
 import org.mobilitydata.gtfsvalidator.reportsummary.model.FeedMetadata;
 import org.mobilitydata.gtfsvalidator.reportsummary.model.NoticeView;
@@ -61,12 +62,16 @@ public class HtmlReportGenerator {
     context.setVariable("config", config);
     context.setVariable("date", date);
     context.setVariable("is_different_date", is_different_date);
-    context.setVariable(
-        "uniqueFieldsByCode",
-        getUniqueFieldsForCodes(
-            summary.getNoticesMap().values().stream()
-                .flatMap(map -> map.entrySet().stream())
-                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue))));
+    Map<String, List<NoticeView>> noticesByCode =
+        summary.getNoticesMap().values().stream()
+            .flatMap(map -> map.entrySet().stream())
+            .collect(
+                Collectors.toMap(
+                    Map.Entry::getKey,
+                    Map.Entry::getValue,
+                    (first, second) -> Stream.concat(first.stream(), second.stream()).toList()));
+    context.setVariable("noticeCodeCount", noticesByCode.size());
+    context.setVariable("uniqueFieldsByCode", getUniqueFieldsForCodes(noticesByCode));
 
     try (FileWriter writer = new FileWriter(reportPath.toFile())) {
       templateEngine.process("report.html", context, writer);
