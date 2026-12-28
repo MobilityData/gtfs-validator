@@ -168,7 +168,13 @@ where:
 
 `... c:/myDirectory:/work ...`
 
-The validator can then be executed via bash commands. See the [preceeding instructions for command line usage](#using-the-command-line).
+To validate a dataset from a URL instead, pass `-u`:
+
+```bash
+docker run --rm -v /myDirectory:/work ghcr.io/mobilitydata/gtfs-validator:latest -u https://www.abc.com/gtfs.zip -o /work/output
+```
+
+The image runs the validator directly, so you don't need to open a shell in the container or call `java -jar` yourself. Everything after the image name is passed to the validator, so you can use any of the options from the [command line instructions](#using-the-command-line) and the [Usage](/docs/USAGE.md) page.
 
 ### Visualize the results
 In the output directory, the reports will be created as described [here](#visualize-the-results).
