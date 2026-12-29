@@ -12,6 +12,7 @@ jobs:
       github.event.workflow_run.head_repository.id &&
       github.event.workflow_run.head_repository.id != github.event.repository.id &&
       contains(fromJSON('["success", "failure"]'), github.event.workflow_run.conclusion)
+    concurrency: fork-comment-${{ github.event.workflow_run.id }}
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -53,19 +54,33 @@ jobs:
           artifacts = json.loads(api(f"actions/runs/{run['id']}/artifacts?name={name}"))["artifacts"]
           if not artifacts:  # Skipped tests or a failure before comparison.
               raise SystemExit(0)
-          artifact, = artifacts
+          if len(artifacts) != 1:
+              raise SystemExit("Ambiguous fork summary")
+          artifact = artifacts[0]
           if artifact["name"] != name or artifact["expired"] or artifact["size_in_bytes"] > 1048576:
               raise SystemExit("Invalid fork summary artifact")
 
           # Read one bounded entry in memory. Never extract paths from a fork.
           data = api(f"actions/artifacts/{artifact['id']}/zip")
           with zipfile.ZipFile(io.BytesIO(data)) as archive:
-              with archive.open("acceptance_report_summary.md") as source:
+              if archive.namelist() != ["acceptance_report_summary.md"]:
+                  raise SystemExit("Unexpected fork summary contents")
+              entry = archive.infolist()[0]
+              if entry.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                  raise SystemExit("Unsupported compression")
+              with archive.open(entry) as source:
                   summary = source.read(60001)
-          body = f"### [Acceptance tests]({run['html_url']}) — {run['conclusion']}\n\n"
+          number = matches[0]["number"]
+          marker = f"<!-- fork-summary:{run['id']}:{run['run_attempt']} -->"
+          pages = json.loads(api(f"issues/{number}/comments?per_page=100", "--paginate", "--slurp"))
+          if any(c["user"]["login"] == "github-actions[bot]" and c["body"].startswith(marker)
+                 for page in pages for c in page):
+              raise SystemExit(0)
+
+          body = f"{marker}\n### [Acceptance tests]({run['html_url']}) — {run['conclusion']}\n\n"
           body += "Summary supplied by the fork\n\n"
           body += "\n".join("    " + line for line in summary.decode("utf-8", "replace").splitlines())
           if len(summary) > 60000 or len(body) > 65000:
               body = body[:65000] + "\n\n*See the run for the full report.*"
-          subprocess.run(["gh", "api", f"repos/{repo}/issues/{matches[0]['number']}/comments",
+          subprocess.run(["gh", "api", f"repos/{repo}/issues/{number}/comments",
                           "--input", "-", "--silent"], input=json.dumps({"body": body}).encode(), check=True)

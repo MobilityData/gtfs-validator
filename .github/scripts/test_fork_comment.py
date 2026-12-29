@@ -27,6 +27,7 @@ class ForkCommentTest(unittest.TestCase):
         self.assertEqual(consumer["on"]["workflow_run"]["workflows"], [producer["name"]])
         job = consumer["jobs"]["comment"]
         self.assertEqual(job["permissions"], {"actions": "read", "pull-requests": "write"})
+        self.assertIn("workflow_run.event == 'pull_request'", job["if"])
         self.assertIn("workflow_run.workflow_id == 9725031", job["if"])
         self.assertIn("head_repository.id != github.event.repository.id", job["if"])
         self.assertEqual(len(job["steps"]), 1)
@@ -39,11 +40,13 @@ class ForkCommentTest(unittest.TestCase):
         self.pr = dict(number=42, draft=False, head=dict(repo=dict(id=8), ref="topic", sha="abc"))
         self.artifact = dict(id=9, name="fork-summary-2", expired=False, size_in_bytes=500)
 
-    def publish(self, pulls, artifacts, summary="test"):
+    def publish(self, pulls, artifacts, summary="test", *, raw=None, pages=None,
+                filename="acceptance_report_summary.md"):
         data = io.BytesIO()
         with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr("acceptance_report_summary.md", summary)
-        responses = [json.dumps(pulls), json.dumps(dict(artifacts=artifacts)), data.getvalue()]
+            archive.writestr(filename, summary)
+        responses = [json.dumps(pulls), json.dumps(dict(artifacts=artifacts)),
+                     raw if raw is not None else data.getvalue(), json.dumps(pages or [[]])]
         script = workflow("comment_fork_acceptance")["jobs"]["comment"]["steps"][0]["run"]
         event = json.dumps(dict(workflow_run=self.run_info))
         with patch.dict("os.environ", GITHUB_REPOSITORY="org/repo", GITHUB_EVENT_PATH="event"), \
@@ -54,7 +57,11 @@ class ForkCommentTest(unittest.TestCase):
                 exec(script, {})
             except SystemExit as stop:
                 if stop.code != 0:
+                    post.assert_not_called()
                     raise
+            except zipfile.BadZipFile:
+                post.assert_not_called()
+                raise
             if post.called:
                 self.assertIn("repos/org/repo/actions/runs/7/artifacts?name=fork-summary-2",
                               get.call_args_list[1].args[0])
@@ -75,6 +82,27 @@ class ForkCommentTest(unittest.TestCase):
         for change in (dict(expired=True), dict(name="fork-summary-1"), dict(size_in_bytes=1048577)):
             with self.assertRaisesRegex(SystemExit, "Invalid fork summary"):
                 self.publish([self.pr], [dict(self.artifact, **change)])
+
+    def test_bad_archives(self):
+        with self.assertRaises(zipfile.BadZipFile):
+            self.publish([self.pr], [self.artifact], raw=b"invalid zip")
+        with self.assertRaisesRegex(SystemExit, "Unexpected"):
+            self.publish([self.pr], [self.artifact], filename="../unexpected")
+        with self.assertRaisesRegex(SystemExit, "Ambiguous"):
+            self.publish([self.pr], [self.artifact, self.artifact])
+
+    def test_replayed_event_and_new_attempt(self):
+        body = self.publish([self.pr], [self.artifact])
+        comment = dict(user=dict(login="github-actions[bot]"), body=body)
+        self.assertIsNone(self.publish([self.pr], [self.artifact], pages=[[], [comment]]))
+        comment["body"] = "<!-- fork-summary:7:1 -->"
+        self.assertEqual(body, self.publish([self.pr], [self.artifact], pages=[[comment]]))
+        comment.update(user=dict(login="someone"), body=body)
+        self.assertEqual(body, self.publish([self.pr], [self.artifact], pages=[[comment]]))
+
+    def test_stale_commit(self):
+        self.run_info["head_sha"] = "previous"
+        self.assertIsNone(self.publish([self.pr], [self.artifact]))
 
     def test_missing_or_ambiguous_target(self):
         for pulls in ([], [self.pr, self.pr], [dict(self.pr, draft=True)]):
