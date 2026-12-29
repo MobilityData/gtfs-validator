@@ -1,0 +1,71 @@
+name: Comment on fork acceptance tests
+on:
+  workflow_run:
+    workflows: [Rule acceptance tests]
+    types: [completed]
+
+jobs:
+  comment:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.workflow_id == 9725031 &&
+      github.event.workflow_run.head_repository.id &&
+      github.event.workflow_run.head_repository.id != github.event.repository.id &&
+      contains(fromJSON('["success", "failure"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      pull-requests: write
+    steps:
+      # Never check out the PR or execute anything from the artifact.
+      - name: Publish the fork summary as plain text
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          import io
+          import json
+          import os
+          import subprocess
+          import zipfile
+
+          with open(os.environ["GITHUB_EVENT_PATH"]) as event:
+              run = json.load(event)["workflow_run"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          fork = run["head_repository"]
+
+          def api(path, *args):
+              return subprocess.check_output(["gh", "api", f"repos/{repo}/{path}", *args])
+
+          # workflow_run.pull_requests can be empty for forks. Resolve the current PR
+          # from GitHub, never from an artifact or a branch name alone.
+          head = f"{fork['full_name'].split('/')[0]}:{run['head_branch']}"
+          pulls = json.loads(api("pulls", "-X", "GET", "-f", "state=open", "-f", "base=master",
+                                 "-f", f"head={head}"))
+          matches = [pr for pr in pulls if not pr["draft"]
+                     and (pr["head"]["repo"] or {}).get("id") == fork["id"]
+                     and pr["head"]["ref"] == run["head_branch"]
+                     and pr["head"]["sha"] == run["head_sha"]]
+          if len(matches) != 1:
+              raise SystemExit(0)
+
+          name = f"fork-summary-{run['run_attempt']}"
+          artifacts = json.loads(api(f"actions/runs/{run['id']}/artifacts?name={name}"))["artifacts"]
+          if not artifacts:  # Skipped tests or a failure before comparison.
+              raise SystemExit(0)
+          artifact, = artifacts
+          if artifact["name"] != name or artifact["expired"] or artifact["size_in_bytes"] > 1048576:
+              raise SystemExit("Invalid fork summary artifact")
+
+          # Read one bounded entry in memory. Never extract paths from a fork.
+          data = api(f"actions/artifacts/{artifact['id']}/zip")
+          with zipfile.ZipFile(io.BytesIO(data)) as archive:
+              with archive.open("acceptance_report_summary.md") as source:
+                  summary = source.read(60001)
+          body = f"### [Acceptance tests]({run['html_url']}) — {run['conclusion']}\n\n"
+          body += "Summary supplied by the fork\n\n"
+          body += "\n".join("    " + line for line in summary.decode("utf-8", "replace").splitlines())
+          if len(summary) > 60000 or len(body) > 65000:
+              body = body[:65000] + "\n\n*See the run for the full report.*"
+          subprocess.run(["gh", "api", f"repos/{repo}/issues/{matches[0]['number']}/comments",
+                          "--input", "-", "--silent"], input=json.dumps({"body": body}).encode(), check=True)
