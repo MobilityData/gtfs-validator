@@ -427,8 +427,16 @@ jobs:
         with:
           name: acceptance_test_report
           path: acceptance-test-output
+      # Fork tokens cannot comment. Only pass the summary to the workflow on master.
+      - name: Save the fork summary for this attempt
+        if: ${{ always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: fork-summary-${{ github.run_attempt }}
+          path: acceptance-test-output/acceptance_report_summary.md
+          retention-days: 1
       - name: Write the PR comment
-        if: ${{ always() && github.event_name == 'pull_request' }}
+        if: ${{ always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
           LATEST_RELEASE=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name || true)
           export LATEST_RELEASE
@@ -439,7 +447,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # From a file: the comment can exceed the 128 KB limit of an environment variable.
       - name: Comment Pull Request
-        if: ${{ always() && github.event_name == 'pull_request' }}
+        if: ${{ always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
         uses: peter-evans/create-or-update-comment@v5.0.0
         with:
           issue-number: ${{ github.event.pull_request.number }}

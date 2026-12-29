@@ -40,7 +40,10 @@ It includes a summary of both new notice types and dropped notice types.  It als
 "corrupted" sources: sources that could not be taken into account while generating the acceptance test 
 report because of I/O errors, or missing file.  
 
-To finish with, a comment that sums up the acceptance test result is issued on the PR.
+For same-repository PRs, the acceptance job posts the summary directly. For forks, the
+[comment workflow](../.github/workflows/comment_fork_acceptance.yml) posts the summary as plain
+text after the run finishes. It checks that the open PR still points to the tested commit.
+Skipped tests and runs that stop before producing a summary do not post a fork comment.
 
 Example output:
 - `acceptance_report.json`
