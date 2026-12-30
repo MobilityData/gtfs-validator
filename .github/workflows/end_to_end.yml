@@ -38,6 +38,8 @@ jobs:
 
       - name: Package cli app jar with Gradle
         uses: gradle/actions/setup-gradle@v6
+      - name: Use a Maven Central mirror
+        uses: ./.github/actions/maven-central-mirror
         
       - name: Builds ShadowJar
         run: ./gradlew shadowJar

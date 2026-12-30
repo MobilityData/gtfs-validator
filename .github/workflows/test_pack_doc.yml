@@ -27,6 +27,8 @@ jobs:
 
       - name: Run tests on Java ${{ matrix.java_version }} and ${{ matrix.os }}
         uses: gradle/actions/setup-gradle@v6
+      - name: Use a Maven Central mirror
+        uses: ./.github/actions/maven-central-mirror
       - name: Continue on test report
         run: ./gradlew testAggregateTestReport --continue
 
@@ -56,6 +58,8 @@ jobs:
 
       - name: Package cli app jar with Gradle
         uses: gradle/actions/setup-gradle@v6
+      - name: Use a Maven Central mirror
+        uses: ./.github/actions/maven-central-mirror
       - name: Produce shadowJar
         run: ./gradlew shadowJar
 
@@ -84,6 +88,8 @@ jobs:
 
       - name: Setup Javadoc build
         uses: gradle/actions/setup-gradle@v6
+      - name: Use a Maven Central mirror
+        uses: ./.github/actions/maven-central-mirror
       - name: Build Javadoc
         run: ./gradlew aggregateJavadoc
       - name: Persist javadoc

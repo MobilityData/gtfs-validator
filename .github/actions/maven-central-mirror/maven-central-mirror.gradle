@@ -1,0 +1,20 @@
+def mirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+def addMirrorFirst = { RepositoryHandler repositories ->
+    def mirror = repositories.maven {
+        name = 'MavenCentralMirror'
+        url = mirrorUrl
+    }
+    repositories.remove(mirror)
+    repositories.addFirst(mirror)
+}
+
+beforeSettings { settings ->
+    addMirrorFirst(settings.pluginManagement.repositories)
+    settings.pluginManagement.repositories.gradlePluginPortal()
+}
+
+allprojects {
+    addMirrorFirst(buildscript.repositories)
+    addMirrorFirst(repositories)
+}
