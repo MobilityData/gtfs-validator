@@ -28,6 +28,34 @@ body:
   validations:
     required: true
     
+- type: input
+  attributes:
+    label: Notice name
+    description: >
+      Suggest a notice code in lowercase with words separated by underscores.
+    placeholder: unusable_trip
+  validations:
+    required: true
+
+- type: textarea
+  attributes:
+    label: Notice description columns
+    description: >
+      Which columns should the notice include to help users find the problem? Describe each column.
+    placeholder: |
+      csvRowNumber - Row number in trips.txt
+      tripId - ID of the affected trip
+  validations:
+    required: true
+
+- type: textarea
+  attributes:
+    label: Is there associated language in the spec?
+    description: >
+      If applicable, link to the relevant section of the [GTFS Schedule Reference](https://gtfs.org/documentation/schedule/reference/) and quote the wording that supports this rule.
+  validations:
+    required: false
+
 - type: textarea
   attributes:
     label: Sample GTFS datasets
