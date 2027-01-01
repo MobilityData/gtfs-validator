@@ -25,7 +25,7 @@ import org.mobilitydata.gtfsvalidator.table.*;
  * Checks that agency_id field in "routes.txt" is defined for every row if there is more than 1
  * agency in the feed, recommended if only 1 agency.
  *
- * <p>Generated notice: {@link MissingRequiredFieldNotice}.
+ * <p>Generated notice: {@link MissingRequiredAgencyIdNotice}.
  *
  * <p>Generated notice: {@link MissingRecommendedFieldNotice}.
  */

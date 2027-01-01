@@ -36,7 +36,7 @@ import org.mobilitydata.gtfsvalidator.table.GtfsAgencyTableContainer;
  * <p>Generated notices:
  *
  * <ul>
- *   <li>{@link MissingRequiredFieldNotice} - multiple agencies present but no agency_id set
+ *   <li>{@link MissingRequiredAgencyIdNotice} - multiple agencies present but no agency_id set
  *   <li>{@link MissingRecommendedFieldNotice} - single agency present but no agency_id set
  *   <li>{@link InconsistentAgencyTimezoneNotice} - inconsistent timezone among the agencies
  *   <li>{@link InconsistentAgencyLangNotice} - inconsistent language among the agencies
