@@ -33,12 +33,26 @@ public class GtfsTimeTest {
         .isEqualTo(2 * 3600 + 34 * 60 + 12);
     assertThat(GtfsTime.fromString("101:34:12").getSecondsSinceMidnight())
         .isEqualTo(101 * 3600 + 34 * 60 + 12);
+    assertThat(GtfsTime.fromString("0:00:00").getSecondsSinceMidnight()).isEqualTo(0);
+    assertThat(GtfsTime.fromString("999:59:59").getSecondsSinceMidnight())
+        .isEqualTo(999 * 3600 + 59 * 60 + 59);
 
+    assertThrows(IllegalArgumentException.class, () -> GtfsTime.fromString(""));
     assertThrows(IllegalArgumentException.class, () -> GtfsTime.fromString("0"));
     assertThrows(IllegalArgumentException.class, () -> GtfsTime.fromString("qwerty"));
     assertThrows(IllegalArgumentException.class, () -> GtfsTime.fromString("midnight"));
     assertThrows(IllegalArgumentException.class, () -> GtfsTime.fromString("1234:00:12"));
     assertThrows(IllegalArgumentException.class, () -> GtfsTime.fromString("prefix4:00:12suffix"));
+    assertThrows(IllegalArgumentException.class, () -> GtfsTime.fromString("12:3:45"));
+    assertThrows(IllegalArgumentException.class, () -> GtfsTime.fromString("12:34:5"));
+    assertThrows(IllegalArgumentException.class, () -> GtfsTime.fromString("12:60:00"));
+    assertThrows(IllegalArgumentException.class, () -> GtfsTime.fromString("12:00:60"));
+    assertThrows(IllegalArgumentException.class, () -> GtfsTime.fromString("-1:00:00"));
+    assertThrows(IllegalArgumentException.class, () -> GtfsTime.fromString("12:3a:45"));
+    assertThrows(IllegalArgumentException.class, () -> GtfsTime.fromString("12:34:56\n"));
+    assertThrows(IllegalArgumentException.class, () -> GtfsTime.fromString(" 12:34:56"));
+    assertThrows(IllegalArgumentException.class, () -> GtfsTime.fromString("\u06601:00:00"));
+    assertThrows(NullPointerException.class, () -> GtfsTime.fromString(null));
   }
 
   @Test
