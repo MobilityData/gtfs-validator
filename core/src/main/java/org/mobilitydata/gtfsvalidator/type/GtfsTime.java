@@ -16,9 +16,6 @@
 
 package org.mobilitydata.gtfsvalidator.type;
 
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-
 /**
  * Represents GTFS time.
  *
@@ -26,7 +23,6 @@ import java.util.regex.Pattern;
  * days on which daylight savings time changes occur).
  */
 public class GtfsTime implements Comparable<GtfsTime> {
-  private static final Pattern HHMMCC_PATTERN = Pattern.compile("(\\d{1,3}):(\\d\\d):(\\d\\d)");
   private final int secondsSinceMidnight;
 
   private GtfsTime(int secondsSinceMidnight) {
@@ -57,15 +53,44 @@ public class GtfsTime implements Comparable<GtfsTime> {
    * @return GtfsTime object
    */
   public static GtfsTime fromString(String time) {
-    Matcher matcher = HHMMCC_PATTERN.matcher(time);
-    if (!matcher.matches()) {
-      throw new IllegalArgumentException(
-          "Time must have H:MM:SS, HH:MM:SS or HHH:MM:SS format: " + time);
+    int len = time.length();
+    if (len < 7 || len > 9 || time.charAt(len - 6) != ':' || time.charAt(len - 3) != ':') {
+      throw invalidFormat(time);
     }
-    return fromHourMinuteSecond(
-        Integer.parseInt(matcher.group(1)),
-        Integer.parseInt(matcher.group(2)),
-        Integer.parseInt(matcher.group(3)));
+
+    int hour =
+        switch (len) {
+          // H:MM:SS
+          case 7 -> digit(time, 0);
+          // HH:MM:SS
+          case 8 -> digit(time, 0) * 10 + digit(time, 1);
+          // HHH:MM:SS
+          default -> digit(time, 0) * 100 + digit(time, 1) * 10 + digit(time, 2);
+        };
+    int minute = digit(time, len - 5) * 10 + digit(time, len - 4);
+    int second = digit(time, len - 2) * 10 + digit(time, len - 1);
+
+    if (minute >= 60) {
+      throw new IllegalArgumentException("Invalid minute: " + minute);
+    }
+    if (second >= 60) {
+      throw new IllegalArgumentException("Invalid second: " + second);
+    }
+
+    return new GtfsTime(hour * 3600 + minute * 60 + second);
+  }
+
+  private static int digit(String time, int index) {
+    int digit = (char) (time.charAt(index) - '0');
+    if (digit > 9) {
+      throw invalidFormat(time);
+    }
+    return digit;
+  }
+
+  private static IllegalArgumentException invalidFormat(String time) {
+    return new IllegalArgumentException(
+        "Time must have H:MM:SS, HH:MM:SS or HHH:MM:SS format: " + time);
   }
 
   public int getSecondsSinceMidnight() {
