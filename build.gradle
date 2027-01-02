@@ -46,8 +46,9 @@ allprojects {
     group = 'org.mobilitydata.gtfs-validator'
 
     // Per the axion-release plugin, this computes the project version based
-    // on the most recent tag in the repo.
-    version = scmVersion.version
+    // on the most recent tag in the repo, unless an explicit version override
+    // is passed (for example in Docker builds where .git/ is excluded).
+    version = findProperty('gtfsValidatorVersion')?.toString()?.trim() ?: scmVersion.version
 
     repositories {
         mavenCentral()
