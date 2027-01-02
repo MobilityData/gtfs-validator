@@ -11,7 +11,7 @@ ARG VERSION_TAG
 RUN --mount=type=bind,from=gradle-init,target=/root/.gradle/init.d \
     ./gradlew shadowJar \
     --no-daemon \
-    -Prelease.forceVersion="${VERSION_TAG%-SNAPSHOT}"
+    -PgtfsValidatorVersion="${VERSION_TAG}"
 
 
 FROM --platform=$TARGETPLATFORM eclipse-temurin:17-jdk-noble AS runtime
